@@ -94,3 +94,12 @@ npm run dev                  # http://localhost:5173
 
 ### Pendiente
 Coordinadores, Administración, Seguimiento de facturación y Acuerdos tienen el banner y el diseño listo pero el contenido sigue "en construcción" (en el Streamlit usan Supabase).
+
+## Pestaña "Organigrama Operacional"
+
+Visible para todos los roles; solo `admin` y `usuario` pueden editar (el rol `personal` es de solo lectura).
+
+- **Jerarquía inicial:** Dirección General → 4 subdirecciones (Julio Ibarra con Viridiana y las 4 gerencias; Karla, Cassandra y Sara con sus equipos) + Equipo de apoyo operativo (Jorge Alejandro). Se arma en `frontend/src/lib/organigramaOperacional.js` (`EQUIPOS`) con los datos de `frontend/src/data/organigramaOperacional.js` (Excel `Coordinadores_Global_Organigrama.xlsx`).
+- **Edición:** botón "Editar organigrama" → ✏️ editar, ＋ agregar persona o grupo, 🗑️ eliminar, "Reporta a" para mover a alguien de lugar, y foto por persona (se recorta y reduce a 224 px).
+- **Guardado compartido:** `GET/PUT /api/organigrama` (`backend/src/routes/organigrama.js`) guarda todo el árbol como un documento JSONB en la tabla `organigrama_operacional`, que se crea sola la primera vez (requiere `DATABASE_URL` de Supabase). Sin backend, guarda en el navegador. Hay Exportar/Importar JSON y Restablecer.
+- **Pantalla completa:** botón "⛶ Pantalla completa" (Esc para salir) con zoom y "ajustar a la pantalla".

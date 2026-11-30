@@ -27,6 +27,7 @@ const DESTINOS = [
   { id: "administracion", re: /\badministra\w*/ },
   { id: "facturacion", re: /\b(facturacion|seguimiento)\b/ },
   { id: "acuerdos", re: /\bacuerdos?\b/ },
+  { id: "organigrama", re: /\b(organigrama|organigramas)\b/ },
 ];
 
 const VERBO_NAVEGAR = /\b(ve|ir|vamos|abre|abrir|muestra|mostrar|muestrame|ensename|llevame|lleva|cambia|cambiar|navega|pestana|seccion|tab)\b/;
@@ -105,6 +106,7 @@ export const ETIQUETAS = {
   administracion: "Administración",
   facturacion: "Seguimiento de facturación",
   acuerdos: "Acuerdos",
+  organigrama: "Organigrama Operacional",
 };
 
 export const AYUDA_VOZ = [

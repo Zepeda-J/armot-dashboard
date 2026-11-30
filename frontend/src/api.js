@@ -44,6 +44,10 @@ export const api = {
   editarFila: (clave, id, datos) => solicitud(`/tableros/${clave}/${id}`, json("PUT", { datos })),
   eliminarFilas: (clave, ids) => solicitud(`/tableros/${clave}/eliminar`, json("POST", { ids })),
 
+  // --- Organigrama Operacional (un solo documento compartido) ---
+  organigrama: () => solicitud("/organigrama"),
+  guardarOrganigrama: (doc) => solicitud("/organigrama", json("PUT", { doc })),
+
   // --- Personal (coordinadores | administracion) ---
   personal: (ruta) => solicitud(`/personal/${ruta}`),
   historialPersonal: (ruta) => solicitud(`/personal/${ruta}/historial`),

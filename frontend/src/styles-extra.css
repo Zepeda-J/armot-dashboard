@@ -110,3 +110,152 @@
 .jarvis-pista { color: var(--muted); font-size: 0.78rem; }
 .jarvis-error { color: var(--red); }
 .jarvis-ayuda { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.78rem; color: var(--muted); max-height: 220px; overflow-y: auto; }
+
+/* ==========================================================================
+   Organigrama Operacional — árbol con conectores animados, edición y pantalla completa
+   ========================================================================== */
+.ocont { display: grid; gap: 14px; min-width: 0; }
+.ocont.opres { position: fixed; inset: 0; z-index: 90; padding: 14px 18px; background: var(--bg); grid-template-rows: auto auto auto 1fr; overflow: hidden; }
+.opres-head { display: flex; align-items: baseline; gap: 14px; font-size: 1.1rem; }
+.opres-head span { font-size: .8rem; color: var(--muted); }
+.ocont.opres .oscroll { max-height: none; min-height: 0; height: 100%; }
+
+.oscroll {
+  overflow: auto; border: 1px solid var(--border); border-radius: 14px; padding: 18px 12px 26px; cursor: grab;
+  background: radial-gradient(circle at 1px 1px, var(--grid) 1px, transparent 0) 0 0 / 22px 22px, var(--card);
+  max-height: calc(100vh - 260px); min-height: 380px; animation: fade .5s ease both;
+}
+.oscroll.grabbing { cursor: grabbing; user-select: none; }
+.ozoom { margin: 0 auto; position: relative; transition: width .25s ease, height .25s ease; }
+.otree { --line: color-mix(in srgb, var(--muted) 55%, transparent); --gap: 28px; width: max-content; transform-origin: 0 0; transition: transform .25s ease; }
+.otree ul { display: flex; justify-content: center; margin: 0; padding: var(--gap) 0 0; list-style: none; position: relative; }
+.otree > ul { padding-top: 0; }
+.otree li { position: relative; display: flex; flex-direction: column; align-items: center; padding: var(--gap) 8px 0; }
+.otree li.o-root { padding-top: 0; }
+
+/* Conectores: se "dibujan" al entrar (clip-path) */
+.otree li::before, .otree li::after {
+  content: ""; position: absolute; top: 0; right: 50%; width: 50%; height: var(--gap);
+  border-top: 2px solid var(--line); animation: o-linea-h .55s ease-out both; animation-delay: var(--d, .3s); pointer-events: none;
+}
+.otree li::after { right: auto; left: 50%; border-left: 2px solid var(--line); animation-name: o-linea-v; }
+.otree li.o-root::before, .otree li.o-root::after, .otree li:only-child::before, .otree li:only-child::after { display: none; }
+.otree li:first-child::before, .otree li:last-child::after { border: 0 none; }
+.otree li:last-child::before { border-right: 2px solid var(--line); border-radius: 0 10px 0 0; }
+.otree li:first-child::after { border-radius: 10px 0 0 0; }
+.otree ul ul::before {
+  content: ""; position: absolute; top: 0; left: 50%; height: var(--gap); border-left: 2px solid var(--line);
+  animation: o-linea-v .45s ease-out both; animation-delay: var(--d, .3s); pointer-events: none;
+}
+@keyframes o-linea-h { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes o-linea-v { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* Envoltorio de nodo: lleva la animación de entrada, el hover y los botones flotantes */
+.onode-w {
+  --ac: var(--blue); position: relative; z-index: 1; transition: transform .2s ease, opacity .25s ease;
+  animation: o-nodo .55s cubic-bezier(.2, .9, .3, 1.2) both; animation-delay: var(--d, 0s);
+}
+.onode-w:hover { transform: translateY(-4px) scale(1.03); z-index: 3; }
+.onode-w.dim { opacity: .3; }
+@keyframes o-nodo { from { opacity: 0; transform: translateY(-14px) scale(.85); } to { opacity: 1; transform: none; } }
+
+.onode {
+  position: relative; display: grid; gap: 6px; width: 212px; text-align: left; cursor: pointer;
+  padding: 9px 12px 10px; border-radius: 13px; border: 1px solid var(--border); border-top: 4px solid var(--ac);
+  background: var(--card); color: var(--text); box-shadow: var(--shadow); transition: box-shadow .2s, border-color .2s;
+}
+.onode-w:hover .onode { box-shadow: 0 10px 26px color-mix(in srgb, var(--ac) 32%, transparent); border-color: var(--ac); }
+.onode:active { transform: scale(.98); }
+.onode:focus-visible, .ogrp:focus-visible, .ochip:focus-visible, .onode-act button:focus-visible { outline: 2px solid var(--ac, var(--blue)); outline-offset: 3px; }
+.onode::after { /* destello al pasar el cursor (queda dentro de la tarjeta) */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .32) 50%, transparent 62%) 130% 0 / 250% 100% no-repeat;
+}
+.onode-w:hover .onode::after { background-position: -30% 0; transition: background-position .8s ease; }
+
+.onode-et { display: flex; align-items: center; gap: 8px; font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ac); padding-right: 22px; }
+.onode-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.onode-t { display: grid; min-width: 0; line-height: 1.25; }
+.onode-t b { font-size: .84rem; overflow-wrap: anywhere; }
+.onode-t small { font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
+.onode-puesto { font-style: italic; }
+.onode-n { min-width: 24px; text-align: center; font-size: .7rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--ac) 16%, transparent); color: var(--ac); letter-spacing: 0; }
+.onode-chev { position: absolute; right: 10px; bottom: 6px; font-size: .8rem; color: var(--muted); transition: transform .3s ease; }
+.onode.open .onode-chev, .ogrp.open .onode-chev { transform: rotate(180deg); }
+.onode.exp { padding-right: 28px; }
+
+/* Botones flotantes (ficha / editar / agregar) */
+.onode-act { position: absolute; top: -9px; right: -9px; display: flex; gap: 4px; z-index: 2; }
+.onode-act button {
+  width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--text);
+  font-size: .72rem; line-height: 1; cursor: pointer; box-shadow: var(--shadow); opacity: .8; transition: transform .15s, opacity .15s, background .15s, border-color .15s;
+}
+.onode-act button:hover { opacity: 1; transform: scale(1.15); border-color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, var(--card)); }
+
+/* Raíz: más grande, con halo que respira */
+.onode.root { width: 290px; padding: 12px 16px 14px; border-top-width: 5px; animation: o-halo 3s ease-in-out 1s infinite; }
+.onode.root .onode-t b { font-size: .98rem; }
+@keyframes o-halo { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac) 40%, transparent); } 50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--ac) 0%, transparent); } }
+
+/* Partícula que baja por el conector (efecto de "flujo") */
+.otree ul ul > li > .onode-w::before {
+  content: ""; position: absolute; left: calc(50% - 3px); top: calc(var(--gap) * -1); width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ac); box-shadow: 0 0 8px var(--ac); opacity: 0; animation: o-flujo 2.6s ease-in infinite; animation-delay: calc(var(--d, .3s) + 1s); pointer-events: none;
+}
+@keyframes o-flujo { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(var(--gap)); opacity: 0; } }
+
+/* Avatares, grupos y listas */
+.oavatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: #fff; font-weight: 800; object-fit: cover; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--border); }
+.oicon { background: var(--card-2); font-size: 1.1rem; box-shadow: 0 0 0 1px var(--border); color: inherit; }
+
+.ogrp {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; width: 212px; padding: 8px 12px;
+  border-radius: 11px; border: 1px solid var(--border); border-left: 4px solid var(--ac); background: var(--card); cursor: pointer;
+  font-size: .82rem; box-shadow: var(--shadow); transition: box-shadow .2s;
+}
+.ogrp b { flex: 1; text-align: left; }
+.onode-w:hover .ogrp { box-shadow: 0 8px 20px color-mix(in srgb, var(--ac) 28%, transparent); }
+.ogrp .onode-chev { position: static; }
+
+.olist { display: grid; gap: 6px; width: 212px; margin-top: 12px; padding-left: 10px; border-left: 2px dashed color-mix(in srgb, var(--ac) 60%, transparent); }
+.ochip {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; cursor: pointer; padding: 5px 8px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--card-2); transition: transform .18s, background .18s, border-color .18s, opacity .25s;
+  animation: o-chip .4s ease both; animation-delay: calc(var(--i, 0) * 35ms);
+}
+.ochip:hover { transform: translateX(4px); background: var(--card); border-color: var(--ac, var(--blue)); }
+.ochip.dim { opacity: .3; }
+.ochip-t { display: grid; min-width: 0; line-height: 1.2; }
+.ochip-t b { font-size: .76rem; overflow-wrap: anywhere; }
+.ochip-t small { font-size: .66rem; color: var(--muted); overflow-wrap: anywhere; }
+@keyframes o-chip { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+
+/* Coincidencias de búsqueda */
+.onode-w.hit .onode, .onode-w.hit .ogrp, .ochip.hit { border-color: var(--ac, var(--blue)); animation: o-hit 1.6s infinite; }
+.onode.root.hit { animation: o-hit 1.6s infinite; }
+@keyframes o-hit { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac, var(--blue)) 50%, transparent); } 50% { box-shadow: 0 0 0 7px transparent; } }
+
+/* Leyenda, ficha y formulario */
+.olegend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: .76rem; color: var(--muted); }
+.olegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.olegend-edit { color: var(--blue); font-weight: 600; }
+.olegend-hint { margin-left: auto; font-style: italic; }
+.ficha { display: grid; gap: 16px; }
+.ficha-top { display: flex; align-items: center; gap: 16px; }
+.ficha-n { font-size: 1.15rem; font-weight: 800; }
+.ficha-p { color: var(--muted); font-size: .9rem; }
+.ficha-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ficha-g a { color: var(--blue); }
+.ofoto-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ofoto-fila .input { flex: 1; min-width: 180px; }
+
+/* Pantalla completa: todo más grande y legible a distancia */
+.ocont.opres .onode { width: 232px; }
+.ocont.opres .onode.root { width: 320px; }
+.ocont.opres .ogrp, .ocont.opres .olist { width: 232px; }
+
+@media (max-width: 700px) { .olegend-hint { margin-left: 0; } .ficha-g { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .onode-w, .ochip, .oscroll, .otree li::before, .otree li::after, .otree ul ul::before, .onode.root, .hit { animation: none !important; }
+  .otree ul ul > li > .onode-w::before { display: none; }
+}

@@ -8,6 +8,7 @@ const aiRoutes = require("./routes/ai");
 const driveRoutes = require("./routes/drive");
 const tablerosRoutes = require("./routes/tableros");
 const personalRoutes = require("./routes/personal");
+const organigramaRoutes = require("./routes/organigrama");
 const { configurado: supabaseConfigurado } = require("./db/supabase");
 
 if (!process.env.JWT_SECRET) {
@@ -29,6 +30,7 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/drive", driveRoutes);
 app.use("/api/tableros", tablerosRoutes);
 app.use("/api/personal", personalRoutes);
+app.use("/api/organigrama", organigramaRoutes);
 
 // Manejo genérico de errores no capturados en las rutas.
 app.use((err, req, res, next) => {
