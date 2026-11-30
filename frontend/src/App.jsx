@@ -6,6 +6,7 @@ import ResumenGlobal from "./tabs/ResumenGlobal";
 import Contratos from "./tabs/Contratos";
 import Personal from "./tabs/Personal";
 import Tablero from "./tabs/Tablero";
+import OrganigramaOperacional from "./tabs/OrganigramaOperacional";
 import { obtenerSesion, cerrarSesion } from "./api";
 import { aplicarTema, temaInicial } from "./lib/tema";
 import "./styles-extra.css";
@@ -18,8 +19,9 @@ const TODAS = [
   { id: "administracion", etiqueta: "Administración" },
   { id: "facturacion", etiqueta: "Seguimiento de facturación" },
   { id: "acuerdos", etiqueta: "Acuerdos" },
+  { id: "organigrama", etiqueta: "Organigrama Operacional" },
 ];
-const PESTANAS_POR_ROL = { personal: ["coordinadores", "administracion"] };
+const PESTANAS_POR_ROL = { personal: ["coordinadores", "administracion", "organigrama"] };
 
 export default function App() {
   const [sesion, setSesion] = useState(obtenerSesion());
@@ -84,6 +86,7 @@ export default function App() {
         {actual === "administracion" && <Personal clave="administracion" soloLectura={soloLectura} />}
         {actual === "facturacion" && <Tablero clave="facturacion" />}
         {actual === "acuerdos" && <Tablero clave="acuerdos" />}
+        {actual === "organigrama" && <OrganigramaOperacional />}
       </main>
 
       <Jarvis

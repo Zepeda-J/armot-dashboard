@@ -94,3 +94,10 @@ npm run dev                  # http://localhost:5173
 
 ### Pendiente
 Coordinadores, Administración, Seguimiento de facturación y Acuerdos tienen el banner y el diseño listo pero el contenido sigue "en construcción" (en el Streamlit usan Supabase).
+
+## Pestaña "Organigrama Operacional"
+
+Nueva pestaña visible para todos los roles (en modo lectura). Archivos: `frontend/src/tabs/OrganigramaOperacional.jsx`,
+`frontend/src/lib/organigramaOperacional.js` (arma el árbol), `frontend/src/data/organigramaOperacional.js` (datos del Excel
+`Coordinadores_Global_Organigrama.xlsx`) y la sección "Organigrama Operacional" al final de `styles-extra.css`.
+Para actualizar el organigrama edita la lista de `data/organigramaOperacional.js`; la jerarquía se deduce de `area` y `puesto`.
