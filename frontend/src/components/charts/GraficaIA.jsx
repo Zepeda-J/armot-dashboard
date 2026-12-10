@@ -1,8 +1,8 @@
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, LabelList } from "recharts";
 import { PALETA, moneda } from "../../lib/resumen";
 import { aCSV } from "../../lib/formato";
+import { AZUL, TICK, LINEA_EJE, REJILLA, REJILLA_XY, CURSOR_BARRA, TooltipPlotly } from "../../lib/graficas";
 
-const TOOLTIP = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" };
 const decimales = (v) => Number(v).toLocaleString("es-MX", { maximumFractionDigits: 2 });
 const corto = (t, n = 16) => (String(t).length > n ? `${String(t).slice(0, n - 1)}…` : String(t));
 
@@ -30,7 +30,7 @@ export default function GraficaIA({ g }) {
           <Pie data={g.datos} dataKey="valor" nameKey="nombre" innerRadius={58} outerRadius={105} paddingAngle={2} label={(e) => `${((e.value / total) * 100).toFixed(0)}%`} labelLine={false}>
             {g.datos.map((d, i) => <Cell key={d.nombre} fill={PALETA[i % PALETA.length]} stroke="var(--card)" />)}
           </Pie>
-          <Tooltip formatter={tip} contentStyle={TOOLTIP} />
+          <Tooltip content={<TooltipPlotly formato={tip} />} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
         </PieChart>
       </ResponsiveContainer>
@@ -39,12 +39,12 @@ export default function GraficaIA({ g }) {
     grafica = (
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={g.datos} margin={{ top: 16, right: 24, bottom: 4, left: 4 }}>
-          <CartesianGrid stroke="var(--grid)" />
-          <XAxis dataKey="nombre" tick={{ fontSize: 11, fill: "currentColor" }} />
-          <YAxis tickFormatter={ejeY} tick={{ fontSize: 11, fill: "currentColor" }} width={64} />
-          <Tooltip formatter={tip} contentStyle={TOOLTIP} />
-          <Line type="monotone" dataKey="valor" stroke="#2563eb" strokeWidth={3} dot={{ r: 5 }}>
-            <LabelList dataKey="valor" position="top" formatter={etiqueta} style={{ fontSize: 11, fill: "currentColor" }} />
+          <CartesianGrid {...REJILLA_XY} />
+          <XAxis dataKey="nombre" tick={TICK} axisLine={LINEA_EJE} tickLine={false} />
+          <YAxis tickFormatter={ejeY} tick={TICK} axisLine={LINEA_EJE} tickLine={false} width={64} />
+          <Tooltip content={<TooltipPlotly formato={tip} />} />
+          <Line type="monotone" dataKey="valor" stroke={AZUL} strokeWidth={3} dot={{ r: 5, fill: "var(--card)", stroke: AZUL, strokeWidth: 2 }}>
+            <LabelList dataKey="valor" position="top" formatter={etiqueta} style={{ fontSize: 11, fill: "var(--text)", fontWeight: 600 }} />
           </Line>
         </LineChart>
       </ResponsiveContainer>
@@ -54,10 +54,10 @@ export default function GraficaIA({ g }) {
       <ResponsiveContainer width="100%" height={Math.max(260, g.datos.length * 34 + 30)}>
         <BarChart data={g.datos} layout="vertical" margin={{ top: 4, right: 84, bottom: 4, left: 4 }} barCategoryGap="26%">
           <XAxis type="number" hide />
-          <YAxis type="category" dataKey="nombre" width={150} tick={{ fontSize: 12, fill: "currentColor" }} tickFormatter={(t) => corto(t, 22)} axisLine={false} tickLine={false} />
-          <Tooltip formatter={tip} cursor={{ fill: "rgba(128,128,128,0.1)" }} contentStyle={TOOLTIP} />
-          <Bar dataKey="valor" fill="#2563eb" radius={[0, 5, 5, 0]}>
-            <LabelList dataKey="valor" position="right" formatter={etiqueta} style={{ fontSize: 12, fill: "currentColor" }} />
+          <YAxis type="category" dataKey="nombre" width={150} tick={{ ...TICK, fontSize: 12 }} tickFormatter={(t) => corto(t, 22)} axisLine={false} tickLine={false} />
+          <Tooltip cursor={CURSOR_BARRA} content={<TooltipPlotly formato={tip} />} />
+          <Bar dataKey="valor" fill={AZUL} radius={[0, 3, 3, 0]}>
+            <LabelList dataKey="valor" position="right" formatter={etiqueta} style={{ fontSize: 12, fill: "var(--text)", fontWeight: 600 }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -66,13 +66,13 @@ export default function GraficaIA({ g }) {
     grafica = (
       <ResponsiveContainer width="100%" height={muchos ? 340 : 300}>
         <BarChart data={g.datos} margin={{ top: 22, right: 12, bottom: muchos ? 40 : 4, left: 4 }}>
-          <CartesianGrid stroke="var(--grid)" vertical={false} />
-          <XAxis dataKey="nombre" tick={{ fontSize: 11, fill: "currentColor" }} interval={0} angle={muchos ? -30 : 0} textAnchor={muchos ? "end" : "middle"} tickFormatter={(t) => corto(t, muchos ? 14 : 20)} height={muchos ? 60 : 30} />
-          <YAxis tickFormatter={ejeY} tick={{ fontSize: 11, fill: "currentColor" }} width={64} />
-          <Tooltip formatter={tip} cursor={{ fill: "rgba(128,128,128,0.1)" }} contentStyle={TOOLTIP} />
-          <Bar dataKey="valor" radius={[5, 5, 0, 0]}>
+          <CartesianGrid {...REJILLA} />
+          <XAxis dataKey="nombre" tick={TICK} axisLine={LINEA_EJE} tickLine={false} interval={0} angle={muchos ? -30 : 0} textAnchor={muchos ? "end" : "middle"} tickFormatter={(t) => corto(t, muchos ? 14 : 20)} height={muchos ? 60 : 30} />
+          <YAxis tickFormatter={ejeY} tick={TICK} axisLine={LINEA_EJE} tickLine={false} width={64} />
+          <Tooltip cursor={CURSOR_BARRA} content={<TooltipPlotly formato={tip} />} />
+          <Bar dataKey="valor" radius={[3, 3, 0, 0]}>
             {g.datos.map((d, i) => <Cell key={d.nombre} fill={PALETA[i % PALETA.length]} />)}
-            <LabelList dataKey="valor" position="top" formatter={etiqueta} style={{ fontSize: 11, fill: "currentColor" }} />
+            <LabelList dataKey="valor" position="top" formatter={etiqueta} style={{ fontSize: 11, fill: "var(--text)", fontWeight: 600 }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>

@@ -7,15 +7,15 @@ import { TABLEROS } from "../lib/tableros";
 import { descargarCSV, fechaMx, leerCSV, moneda } from "../lib/formato";
 
 const COLOR_ESTATUS = {
-  "Por facturar": "#94a3b8", Facturada: "#f59e0b", Pagada: "#10b981", Cancelada: "#ef4444",
-  Borrador: "#94a3b8", "En revisión": "#8b5cf6", Vigente: "#10b981", Vencido: "#ef4444", Cancelado: "#64748b",
+  "Por facturar": "#9AA9BF", Facturada: "#FFA15A", Pagada: "#00CC96", Cancelada: "#EF553B",
+  Borrador: "#9AA9BF", "En revisión": "#AB63FA", Vigente: "#00CC96", Vencido: "#EF553B", Cancelado: "#7A8CA5",
 };
 
 function celda(campo, valor) {
   if (campo.t === "numero") return valor === null || valor === undefined ? "—" : moneda(valor);
   if (campo.t === "fecha") return fechaMx(valor);
   if (campo.t === "link") return valor ? <a href={valor} target="_blank" rel="noreferrer">🔗 Abrir</a> : "—";
-  if (campo.n === "Estatus" && valor) return <span className="estatus-tag" style={{ "--c": COLOR_ESTATUS[valor] || "#64748b" }}>{valor}</span>;
+  if (campo.n === "Estatus" && valor) return <span className="estatus-tag" style={{ "--c": COLOR_ESTATUS[valor] || "#7A8CA5" }}>{valor}</span>;
   return valor || "—";
 }
 

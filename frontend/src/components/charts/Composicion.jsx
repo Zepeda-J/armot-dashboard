@@ -1,5 +1,6 @@
 import { Treemap, ResponsiveContainer, Tooltip } from "recharts";
 import { PALETA, fmtValor } from "../../lib/resumen";
+import { TooltipPlotly } from "../../lib/graficas";
 
 function Celda({ x, y, width, height, name, padre, value, depth, colorIdx, metNombre }) {
   if (depth === 0 || width < 4 || height < 4) return null;
@@ -11,7 +12,7 @@ function Celda({ x, y, width, height, name, padre, value, depth, colorIdx, metNo
   const corto = (t, w) => String(t).slice(0, Math.max(3, Math.floor(w / 6.5)));
   return (
     <g>
-      <rect x={x} y={y} width={width} height={height} rx={4} fill={color} fillOpacity={0.88} stroke="var(--card)" strokeWidth={1.5} />
+      <rect x={x} y={y} width={width} height={height} rx={4} fill={color} fillOpacity={0.92} stroke="var(--card)" strokeWidth={2} />
       {width > 58 && height > 34 && (
         <>
           <text x={x + 7} y={y + 16} fill="#fff" fontSize={11} fontWeight={700}>{corto(padre, width - 10)}</text>
@@ -30,10 +31,7 @@ export default function Composicion({ datos, metNombre, alto }) {
     <div style={{ width: "100%", height: alto }}>
       <ResponsiveContainer>
         <Treemap data={data} dataKey="size" nameKey="name" isAnimationActive={false} content={<Celda metNombre={metNombre} />}>
-          <Tooltip
-            formatter={(v) => [fmtValor(metNombre, v), metNombre]}
-            contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" }}
-          />
+          <Tooltip content={<TooltipPlotly formato={(v) => [fmtValor(metNombre, v), metNombre]} />} />
         </Treemap>
       </ResponsiveContainer>
     </div>

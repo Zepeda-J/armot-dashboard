@@ -7,7 +7,8 @@
 .resumen-txt { font-size: 0.82rem; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; }
 .nota { padding: 8px 12px; border-radius: 10px; background: var(--tint); border: 1px solid var(--border); font-size: 0.85rem; cursor: pointer; }
 
-.estatus-tag { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+.estatus-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--c) 14%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+.estatus-tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .tbl a { color: var(--blue); text-decoration: none; }
 .tbl a:hover { text-decoration: underline; }
 .tbl input[type="checkbox"] { cursor: pointer; }
@@ -268,3 +269,29 @@
 .imp-ok { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-2); display: grid; gap: 8px; font-size: .88rem; }
 .imp-cols { display: flex; flex-wrap: wrap; gap: 6px; }
 .imp-falta { opacity: .55; }
+
+
+/* ==========================================================================
+   Diseño de gráficas (estilo Plotly): tarjeta, barra de herramientas y tooltip
+   ========================================================================== */
+.cg { position: relative; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 12px; box-shadow: var(--shadow); animation: fade .5s ease both; }
+.cg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.cg-tit { font-size: 0.95rem; font-weight: 700; color: var(--text); }
+.cg-sub { font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
+.cg-body { min-width: 0; }
+.modebar { display: flex; gap: 2px; flex-shrink: 0; padding: 2px; border-radius: 6px; opacity: 0.55; transition: opacity .15s; }
+.cg:hover .modebar, .modebar:focus-within { opacity: 1; background: var(--card); border: 1px solid var(--border); padding: 1px; }
+.modebar-btn { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); border-radius: 4px; cursor: pointer; padding: 0; }
+.modebar-btn:hover { background: var(--card-2); color: var(--text); }
+.modebar-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+@media (hover: none) { .modebar { opacity: 1; } }
+
+.tip-plotly { background: var(--card); color: var(--text); border: 1.5px solid var(--tc, var(--c1)); border-radius: 4px; padding: 8px 10px; font-size: 0.78rem; box-shadow: var(--shadow-lg); min-width: 130px; }
+.tip-t { font-weight: 700; margin-bottom: 4px; }
+.tip-r { display: flex; align-items: center; gap: 7px; line-height: 1.6; }
+.tip-r i { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+.tip-r span { color: var(--muted); }
+.tip-r b { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
+
+.recharts-wrapper:focus, .recharts-surface:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { .cg { animation: none; } }
