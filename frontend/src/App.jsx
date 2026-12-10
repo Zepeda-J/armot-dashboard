@@ -80,7 +80,7 @@ export default function App() {
           ))}
         </nav>
 
-        {actual === "resumen" && <ResumenGlobal esAdmin={sesion.rol === "admin"} />}
+        {actual === "resumen" && <ResumenGlobal />}
         {actual === "contratos" && <Contratos />}
         {actual === "coordinadores" && <Personal clave="coordinadores" soloLectura={soloLectura} />}
         {actual === "administracion" && <Personal clave="administracion" soloLectura={soloLectura} />}
