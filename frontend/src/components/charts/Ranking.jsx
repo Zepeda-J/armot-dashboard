@@ -12,7 +12,7 @@ function colorEscala(t) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
-export default function Ranking({ datos, metNombre, foco, grande, alto, onSelect }) {
+export default function Ranking({ datos, metNombre, foco, grande, alto }) {
   if (!datos.length) return <div className="aviso">Sin datos para este desglose.</div>;
   const esc = esMonto(metNombre) ? 1e6 : 1;
   const base = grande ? datos : topConOtros(datos, foco);
@@ -31,7 +31,7 @@ export default function Ranking({ datos, metNombre, foco, grande, alto, onSelect
             formatter={(v) => [fmtValor(metNombre, v), metNombre]}
             contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" }}
           />
-          <Bar dataKey="valor" radius={[0, 5, 5, 0]} isAnimationActive animationDuration={650} cursor={onSelect ? "pointer" : undefined} onClick={(d) => onSelect && !/^Otros \(/.test(d.nombre) && onSelect(d.nombre)}>
+          <Bar dataKey="valor" radius={[0, 5, 5, 0]} isAnimationActive animationDuration={650}>
             {filas.map((f) => (
               <Cell key={f.nombre} fill={foco === "Todos" ? colorEscala(f.valor / max) : f.nombre === foco ? COLOR_FOCO : COLOR_APAGADO} />
             ))}
