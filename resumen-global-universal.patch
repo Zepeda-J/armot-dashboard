@@ -1,0 +1,972 @@
+From e726edb272a9d8ee0ca27110925caa42285d8d89 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 19:35:04 -0600
+Subject: [PATCH] =?UTF-8?q?Resumen=20Global:=20lee=20universal=5Fcontratos?=
+ =?UTF-8?q?,=20an=C3=A1lisis=20estad=C3=ADstico=20y=20carga=20de=20Excel?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Fuente compartida db/fuenteServicios.js (universal_contratos; cae a "servicios" si no existe)
+- Análisis estadístico: Pareto, distribución, vencimientos, HHI y regla 80/20
+- Importador .xlsx/.csv a "servicios" (solo admin, solo con esa fuente)
+- Filtro y desglose por gerencia responsable; clic en barras para enfocar
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01McLeHnrazhY1vftr3rx5PT
+---
+ README.md                                     |   6 +
+ backend/src/ai/graficas.js                    |   1 +
+ backend/src/db/fuenteServicios.js             |  51 +++++
+ backend/src/routes/ai.js                      |   3 +-
+ backend/src/routes/servicios.js               |  56 +++++-
+ frontend/src/App.jsx                          |   2 +-
+ frontend/src/api.js                           |   1 +
+ frontend/src/components/ImportarServicios.jsx |  77 ++++++++
+ .../src/components/charts/Distribucion.jsx    |  26 +++
+ frontend/src/components/charts/Pareto.jsx     |  33 ++++
+ frontend/src/components/charts/Ranking.jsx    |   4 +-
+ .../src/components/charts/Vencimientos.jsx    |  30 +++
+ frontend/src/lib/importarServicios.js         | 187 ++++++++++++++++++
+ frontend/src/lib/resumen.js                   |  97 ++++++++-
+ frontend/src/styles-extra.css                 |   9 +
+ frontend/src/tabs/ResumenGlobal.jsx           |  92 ++++++++-
+ 16 files changed, 660 insertions(+), 15 deletions(-)
+ create mode 100644 backend/src/db/fuenteServicios.js
+ create mode 100644 frontend/src/components/ImportarServicios.jsx
+ create mode 100644 frontend/src/components/charts/Distribucion.jsx
+ create mode 100644 frontend/src/components/charts/Pareto.jsx
+ create mode 100644 frontend/src/components/charts/Vencimientos.jsx
+ create mode 100644 frontend/src/lib/importarServicios.js
+
+diff --git a/README.md b/README.md
+index 5ef4fb7..430f099 100644
+--- a/README.md
++++ b/README.md
+@@ -103,3 +103,9 @@ Visible para todos los roles; solo `admin` y `usuario` pueden editar (el rol `pe
+ - **Edición:** botón "Editar organigrama" → ✏️ editar, ＋ agregar persona o grupo, 🗑️ eliminar, "Reporta a" para mover a alguien de lugar, y foto por persona (se recorta y reduce a 224 px).
+ - **Guardado compartido:** `GET/PUT /api/organigrama` (`backend/src/routes/organigrama.js`) guarda todo el árbol como un documento JSONB en la tabla `organigrama_operacional`, que se crea sola la primera vez (requiere `DATABASE_URL` de Supabase). Sin backend, guarda en el navegador. Hay Exportar/Importar JSON y Restablecer.
+ - **Pantalla completa:** botón "⛶ Pantalla completa" (Esc para salir) con zoom y "ajustar a la pantalla".
++
++## Resumen Global: datos y análisis
++
++- **Fuente de datos:** tabla `public.universal_contratos` de Supabase (`GET /api/servicios`, mapeo en `backend/src/db/fuenteServicios.js`; si esa tabla no existe cae a `servicios`). Ya no depende de Drive ni de un Excel suelto. Para forzar la tabla anterior: variable `FUENTE_RESUMEN=servicios`.
++- **Cargar a la tabla `servicios` (solo admin, solo si se usa esa fuente):** botón "⬆️ Cargar Excel/CSV a Supabase" en el panel de filtros. Acepta `.xlsx` o `.csv`, reconoce los encabezados por nombre, calcula montos con/sin IVA si falta uno y permite "Reemplazar todo" (en una transacción) o "Agregar". Backend: `POST /api/servicios/importar`.
++- **Análisis estadístico:** media, mediana, desviación estándar, percentil 90, índice HHI y regla 80/20, más gráficas Pareto, Distribución y Calendario de vencimientos. Clic en una barra del ranking o del Pareto enfoca todo el tablero en esa dependencia/estado/empresa.
+diff --git a/backend/src/ai/graficas.js b/backend/src/ai/graficas.js
+index 646463d..6ed313a 100644
+--- a/backend/src/ai/graficas.js
++++ b/backend/src/ai/graficas.js
+@@ -6,6 +6,7 @@ const DIMENSIONES = {
+   dependencia: "Dependencia",
+   estado: "Estado",
+   empresa: "Empresa",
++  gerencia: "Gerencia responsable",
+   estatus: "Estatus",
+   ejercicio_fiscal: "Ejercicio fiscal",
+ };
+diff --git a/backend/src/db/fuenteServicios.js b/backend/src/db/fuenteServicios.js
+new file mode 100644
+index 0000000..8edc180
+--- /dev/null
++++ b/backend/src/db/fuenteServicios.js
+@@ -0,0 +1,51 @@
++// Fuente de datos del "Resumen Global" y del asistente de IA.
++// Lee la tabla maestra public.universal_contratos de Supabase y la presenta con las columnas que ya usa el tablero
++// (dependencia, estado, empresa, montos, fechas...). Si esa tabla no existe todavía, cae a la tabla antigua "servicios".
++// Para ajustar qué columna alimenta cada campo, edita SOLO el SELECT de abajo.
++const { query } = require("./supabase");
++
++// Cantidades que cuentan como personal (operarios) según la columna unidad_de_medida.
++const ES_PERSONAL = "(unidad_de_medida is null or unidad_de_medida ilike any (array['%elemento%','%operari%','%persona%','%plaza%','%empleado%','%personal%']))";
++const IVA = 1.16;
++
++const SQL_UNIVERSAL = `
++  select
++    id,
++    coalesce(nullif(trim(siglas), ''), nullif(trim(dependencia), '')) as dependencia,
++    nullif(trim(dependencia), '')                       as dependencia_nombre,
++    nullif(trim(entidad_federativa), '')                as estado,
++    nullif(trim(empresa_que_opera), '')                 as empresa,
++    1::int                                              as unidades,
++    case when ${ES_PERSONAL} then coalesce(cantidad_minima, 0) else 0 end as operarios_min,
++    case when ${ES_PERSONAL} then coalesce(cantidad_maxima, 0) else 0 end as operarios_max,
++    coalesce(monto_minimo, 0)                           as monto_min_sin_iva,
++    coalesce(monto_maximo, 0)                           as monto_max_sin_iva,
++    round(coalesce(monto_minimo, 0) * ${IVA})           as monto_min_con_iva,
++    round(coalesce(monto_maximo, 0) * ${IVA})           as monto_max_con_iva,
++    to_char(vigencia_inicio, 'YYYY-MM-DD')              as fecha_inicio,
++    to_char(vigencia_fin, 'YYYY-MM-DD')                 as fecha_termino,
++    nullif(trim(contrato), '')                          as no_contrato,
++    null::text                                          as ejercicio_fiscal,
++    nullif(trim(estatus_contrato), '')                  as estatus,
++    nullif(trim(gerencia_responsable), '')              as gerencia,
++    nullif(trim(tipo_de_procedimiento), '')             as tipo_procedimiento,
++    nullif(trim(proveedor_adjudicado), '')              as proveedor
++  from public.universal_contratos
++  order by 2, 15, id`;
++
++async function obtenerFilas() {
++  if (process.env.FUENTE_RESUMEN !== "servicios") {
++    try {
++      const { rows } = await query(SQL_UNIVERSAL);
++      return { filas: rows, origen: "universal_contratos", fuente: "Supabase · tabla universal_contratos" };
++    } catch (e) {
++      // 42P01: la tabla no existe · 42703: falta una columna · 42501: sin permiso → se usa la tabla anterior.
++      if (!["42P01", "42703", "42501"].includes(e.code)) throw e;
++      console.warn(`[resumen] universal_contratos no disponible (${e.code}: ${e.message}); se usa "servicios".`);
++    }
++  }
++  const { rows } = await query("select * from servicios order by dependencia, no_contrato");
++  return { filas: rows, origen: "servicios", fuente: "Supabase · tabla servicios" };
++}
++
++module.exports = { obtenerFilas, SQL_UNIVERSAL };
+diff --git a/backend/src/routes/ai.js b/backend/src/routes/ai.js
+index 0f0ff6d..6f99caf 100644
+--- a/backend/src/routes/ai.js
++++ b/backend/src/routes/ai.js
+@@ -3,6 +3,7 @@ const { query } = require("../db/supabase");
+ const { requireAuth, requireRole } = require("../middleware/auth");
+ const { valoresDisponibles, resumenPorDimension, interpretarSalida } = require("../ai/graficas");
+ const { contextoSecciones } = require("../ai/secciones");
++const { obtenerFilas } = require("../db/fuenteServicios");
+ 
+ const num = (v) => {
+   const n = Number(v);
+@@ -227,7 +228,7 @@ router.post("/chat", requireAuth, requireRole("admin", "usuario"), async (req, r
+     });
+   }
+ 
+-  const filas = (await query("select * from servicios order by id")).rows;
++  const { filas } = await obtenerFilas();
+   const prompt = await construirContexto(pregunta.trim(), historial, filas);
+   let saturado = false;
+ 
+diff --git a/backend/src/routes/servicios.js b/backend/src/routes/servicios.js
+index e49bef9..387d567 100644
+--- a/backend/src/routes/servicios.js
++++ b/backend/src/routes/servicios.js
+@@ -1,17 +1,65 @@
+ const express = require("express");
+-const { query, requireDb } = require("../db/supabase");
++const { getPool, requireDb } = require("../db/supabase");
++const { obtenerFilas } = require("../db/fuenteServicios");
+ const { requireAuth, requireRole } = require("../middleware/auth");
+ 
+ const router = express.Router();
+ 
+-// GET /api/servicios — todas las filas del reporte.
++// GET /api/servicios — todas las filas del reporte (tabla universal_contratos de Supabase; ver db/fuenteServicios.js).
+ // Los filtros, KPIs y gráficas se calculan en el frontend para que respondan
+ // en tiempo real al mover cualquier control (igual que el tablero de Streamlit).
+ router.get("/", requireAuth, requireRole("admin", "usuario"), requireDb, async (req, res, next) => {
+   try {
+-    const { rows: filas } = await query("select * from servicios order by dependencia, no_contrato");
+-    res.json({ filas, actualizado: new Date().toISOString() });
++    const { filas, origen, fuente } = await obtenerFilas();
++    res.json({ filas, origen, fuente, actualizado: new Date().toISOString() });
+   } catch (e) { next(e); }
+ });
+ 
++const TEXTO = ["dependencia", "estado", "empresa", "fecha_inicio", "fecha_termino", "no_contrato", "ejercicio_fiscal", "estatus"];
++const NUMERO = ["unidades", "operarios_min", "operarios_max", "monto_min_sin_iva", "monto_max_sin_iva", "monto_min_con_iva", "monto_max_con_iva"];
++const COLUMNAS = [...TEXTO, ...NUMERO];
++const MAX_FILAS = 20000;
++
++function limpiar(f) {
++  const r = {};
++  for (const c of TEXTO) r[c] = String(f?.[c] ?? "").trim().slice(0, 200);
++  for (const c of NUMERO) {
++    const n = Number(f?.[c]);
++    r[c] = Number.isFinite(n) ? n : 0;
++  }
++  return r;
++}
++
++// POST /api/servicios/importar  { filas: [...], modo: "reemplazar" | "agregar" }
++// Solo admin. Reemplazar borra y vuelve a cargar todo dentro de una transacción (si algo falla no se pierde nada).
++router.post("/importar", requireAuth, requireRole("admin"), requireDb, async (req, res, next) => {
++  const { filas, modo } = req.body || {};
++  if (!Array.isArray(filas) || !filas.length) return res.status(400).json({ error: "No se recibieron filas para importar." });
++  if (filas.length > MAX_FILAS) return res.status(413).json({ error: `Máximo ${MAX_FILAS} filas por carga.` });
++  const datos = filas.map(limpiar).filter((f) => f.dependencia);
++  if (!datos.length) return res.status(400).json({ error: "Ninguna fila tiene dependencia." });
++
++  const client = await getPool().connect();
++  try {
++    await client.query("begin");
++    if (modo === "reemplazar") await client.query("delete from servicios");
++    for (let i = 0; i < datos.length; i += 500) {
++      const lote = datos.slice(i, i + 500);
++      const valores = [];
++      const marcas = lote.map((f, j) => {
++        COLUMNAS.forEach((c) => valores.push(f[c]));
++        return `(${COLUMNAS.map((_, k) => `$${j * COLUMNAS.length + k + 1}`).join(",")})`;
++      });
++      await client.query(`insert into servicios (${COLUMNAS.join(",")}) values ${marcas.join(",")}`, valores);
++    }
++    await client.query("commit");
++    res.json({ ok: true, insertadas: datos.length, modo: modo === "reemplazar" ? "reemplazar" : "agregar" });
++  } catch (e) {
++    await client.query("rollback").catch(() => {});
++    next(e);
++  } finally {
++    client.release();
++  }
++});
++
+ module.exports = router;
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index aa70dc0..df0ac09 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -80,7 +80,7 @@ export default function App() {
+           ))}
+         </nav>
+ 
+-        {actual === "resumen" && <ResumenGlobal />}
++        {actual === "resumen" && <ResumenGlobal esAdmin={sesion.rol === "admin"} />}
+         {actual === "contratos" && <Contratos />}
+         {actual === "coordinadores" && <Personal clave="coordinadores" soloLectura={soloLectura} />}
+         {actual === "administracion" && <Personal clave="administracion" soloLectura={soloLectura} />}
+diff --git a/frontend/src/api.js b/frontend/src/api.js
+index 9323811..5ab7a2e 100644
+--- a/frontend/src/api.js
++++ b/frontend/src/api.js
+@@ -35,6 +35,7 @@ export const api = {
+   login: (usuario, password) => solicitud("/auth/login", json("POST", { usuario, password })),
+   me: () => solicitud("/auth/me"),
+   obtenerServicios: () => solicitud("/servicios"),
++  importarServicios: (filas, modo) => solicitud("/servicios/importar", json("POST", { filas, modo })),
+   preguntarIA: (pregunta, historial = []) => solicitud("/ai/chat", json("POST", { pregunta, historial })),
+   obtenerArbolDrive: () => solicitud("/drive/tree"),
+ 
+diff --git a/frontend/src/components/ImportarServicios.jsx b/frontend/src/components/ImportarServicios.jsx
+new file mode 100644
+index 0000000..87e2bc6
+--- /dev/null
++++ b/frontend/src/components/ImportarServicios.jsx
+@@ -0,0 +1,77 @@
++import { useState } from "react";
++import { api } from "../api";
++import Modal from "./Modal";
++import { leerArchivoServicios } from "../lib/importarServicios";
++
++const ETIQ = {
++  dependencia: "Dependencia", estado: "Estado", empresa: "Empresa", unidades: "Unidades", operarios_min: "Operarios mín.", operarios_max: "Operarios máx.",
++  monto_min_sin_iva: "Monto mín. sin IVA", monto_max_sin_iva: "Monto máx. sin IVA", monto_min_con_iva: "Monto mín. con IVA", monto_max_con_iva: "Monto máx. con IVA",
++  fecha_inicio: "Fecha inicio", fecha_termino: "Fecha término", no_contrato: "No. contrato", ejercicio_fiscal: "Ejercicio fiscal", estatus: "Estatus",
++};
++
++/** Carga un Excel (.xlsx) o CSV a la tabla "servicios" de Supabase (solo admin). */
++export default function ImportarServicios({ onCerrar, onListo }) {
++  const [lectura, setLectura] = useState(null);
++  const [nombre, setNombre] = useState("");
++  const [modo, setModo] = useState("reemplazar");
++  const [err, setErr] = useState("");
++  const [enviando, setEnviando] = useState(false);
++
++  async function elegir(e) {
++    const f = e.target.files?.[0];
++    if (!f) return;
++    setErr(""); setLectura(null); setNombre(f.name);
++    try {
++      const r = await leerArchivoServicios(f);
++      if (r.error) setErr(r.error);
++      setLectura(r);
++    } catch (x) {
++      setErr(x.message || "No se pudo leer el archivo.");
++    }
++  }
++
++  async function enviar() {
++    if (modo === "reemplazar" && !window.confirm(`Se borrarán TODOS los registros actuales de "servicios" y se cargarán ${lectura.filas.length} del archivo. ¿Continuar?`)) return;
++    setEnviando(true); setErr("");
++    try {
++      const r = await api.importarServicios(lectura.filas, modo);
++      onListo(r.insertadas);
++    } catch (x) {
++      setErr(x.message);
++      setEnviando(false);
++    }
++  }
++
++  return (
++    <Modal titulo="⬆️ Cargar datos a Supabase" onClose={onCerrar}>
++      <div className="form-modal">
++        <p style={{ margin: 0, color: "var(--muted)", fontSize: ".88rem" }}>
++          Sube tu Excel (.xlsx) o CSV. Reconozco los encabezados por su nombre (Dependencia, Estado, Empresa, Unidades, Operarios mín./máx., Montos con y sin IVA, Fechas, No. contrato, Ejercicio fiscal, Estatus), en cualquier orden.
++        </p>
++        <input className="input" type="file" accept=".xlsx,.csv,text/csv" onChange={elegir} />
++        {lectura && !lectura.error && (
++          <div className="imp-ok">
++            <b>{lectura.filas.length}</b> filas listas de <b>{nombre}</b>{lectura.hoja && lectura.hoja !== "CSV" ? ` (hoja "${lectura.hoja}")` : ""}.
++            <div className="imp-cols">
++              {lectura.reconocidas.map((c) => <span key={c} className="ph-chip">✓ {ETIQ[c]}</span>)}
++              {(lectura.calculadas || []).map((c) => <span key={c} className="ph-chip" title="No venía en el archivo: se calcula con IVA 16 %">≈ {ETIQ[c]} (calculado)</span>)}
++              {lectura.faltantes.map((c) => <span key={c} className="ph-chip imp-falta">— {ETIQ[c]}</span>)}
++            </div>
++            {lectura.faltantes.length > 0 && <small style={{ color: "var(--muted)" }}>Las columnas con «—» no venían en el archivo y quedarán vacías (o en 0).</small>}
++          </div>
++        )}
++        <div className="seg" style={{ justifySelf: "start" }}>
++          <button className={modo === "reemplazar" ? "on" : ""} onClick={() => setModo("reemplazar")}>Reemplazar todo</button>
++          <button className={modo === "agregar" ? "on" : ""} onClick={() => setModo("agregar")}>Agregar a lo existente</button>
++        </div>
++        {err && <div className="error-msg">{err}</div>}
++        <div className="form-actions">
++          <button className="btn" onClick={onCerrar}>Cancelar</button>
++          <button className="btn btn-primary" disabled={!lectura || !!lectura.error || !lectura.filas.length || enviando} onClick={enviar}>
++            {enviando ? "Cargando…" : `💾 Cargar ${lectura?.filas.length || ""} filas`}
++          </button>
++        </div>
++      </div>
++    </Modal>
++  );
++}
+diff --git a/frontend/src/components/charts/Distribucion.jsx b/frontend/src/components/charts/Distribucion.jsx
+new file mode 100644
+index 0000000..b44ab1a
+--- /dev/null
++++ b/frontend/src/components/charts/Distribucion.jsx
+@@ -0,0 +1,26 @@
++import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from "recharts";
++import { cuboDe } from "../../lib/resumen";
++
++const tip = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" };
++
++/** Histograma de montos por contrato (millones) con la media y la mediana marcadas. */
++export default function Distribucion({ cubos, media, mediana, alto }) {
++  if (!cubos.length) return <div className="aviso">Sin contratos para mostrar la distribución.</div>;
++  const cMedia = cuboDe(cubos, media);
++  const cMed = cuboDe(cubos, mediana);
++  return (
++    <div style={{ width: "100%", height: alto }}>
++      <ResponsiveContainer>
++        <BarChart data={cubos} margin={{ top: 22, right: 14, bottom: 22, left: 0 }} barCategoryGap="6%">
++          <CartesianGrid stroke="var(--grid)" vertical={false} />
++          <XAxis dataKey="etiqueta" tick={{ fontSize: 10.5, fill: "currentColor" }} label={{ value: "Monto máx. c/IVA por contrato (millones de $)", position: "insideBottom", offset: -14, fontSize: 11, fill: "currentColor" }} />
++          <YAxis allowDecimals={false} width={34} tick={{ fontSize: 11, fill: "currentColor" }} />
++          <Tooltip cursor={{ fill: "rgba(128,128,128,0.1)" }} contentStyle={tip} formatter={(v) => [`${v} contrato(s)`, "Frecuencia"]} labelFormatter={(l) => `$${l} M`} />
++          <Bar dataKey="n" name="Contratos" fill="#0ea5e9" radius={[6, 6, 0, 0]} isAnimationActive animationDuration={800} />
++          {cMedia && <ReferenceLine x={cMedia} stroke="#f59e0b" strokeWidth={2} label={{ value: "Media", position: "top", fill: "#f59e0b", fontSize: 11 }} />}
++          {cMed && <ReferenceLine x={cMed} stroke="#8b5cf6" strokeWidth={2} strokeDasharray="5 3" label={{ value: cMed === cMedia ? "" : "Mediana", position: "insideTop", fill: "#8b5cf6", fontSize: 11 }} />}
++        </BarChart>
++      </ResponsiveContainer>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/charts/Pareto.jsx b/frontend/src/components/charts/Pareto.jsx
+new file mode 100644
+index 0000000..0684f04
+--- /dev/null
++++ b/frontend/src/components/charts/Pareto.jsx
+@@ -0,0 +1,33 @@
++import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine, Cell } from "recharts";
++import { fmtValor } from "../../lib/resumen";
++import { esMonto } from "../../lib/resumen";
++
++const tip = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" };
++
++/** Pareto: barras ordenadas + línea de porcentaje acumulado y marca del 80 %. Clic en una barra = enfocar. */
++export default function Pareto({ datos, metNombre, foco, onSelect, alto }) {
++  if (!datos.length) return <div className="aviso">Sin datos para el Pareto.</div>;
++  const esc = esMonto(metNombre) ? 1e6 : 1;
++  const filas = datos.map((d) => ({ ...d, valor: d.valor / esc }));
++  return (
++    <div style={{ width: "100%", height: alto }}>
++      <ResponsiveContainer>
++        <ComposedChart data={filas} margin={{ top: 14, right: 12, bottom: 4, left: 0 }}>
++          <CartesianGrid stroke="var(--grid)" vertical={false} />
++          <XAxis dataKey="nombre" interval={0} angle={-28} textAnchor="end" height={78} tick={{ fontSize: 10.5, fill: "currentColor" }} tickFormatter={(t) => (t.length > 16 ? `${t.slice(0, 15)}…` : t)} />
++          <YAxis yAxisId="v" tick={{ fontSize: 11, fill: "currentColor" }} width={52} tickFormatter={(v) => (esMonto(metNombre) ? `$${v.toFixed(0)}M` : v.toLocaleString("es-MX"))} />
++          <YAxis yAxisId="p" orientation="right" domain={[0, 100]} tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: "currentColor" }} width={42} />
++          <Tooltip
++            contentStyle={tip}
++            formatter={(v, n) => (n === "Acumulado" ? [`${Number(v).toFixed(1)} %`, n] : [fmtValor(metNombre, v), metNombre])}
++          />
++          <ReferenceLine yAxisId="p" y={80} stroke="#ef4444" strokeDasharray="5 4" label={{ value: "80 %", position: "insideTopRight", fill: "#ef4444", fontSize: 11 }} />
++          <Bar yAxisId="v" dataKey="valor" name={metNombre} radius={[6, 6, 0, 0]} isAnimationActive animationDuration={800} onClick={(d) => onSelect?.(d.nombre)} cursor="pointer">
++            {filas.map((f) => <Cell key={f.nombre} fill={foco === "Todos" || f.nombre === foco ? "#2563eb" : "rgba(148,163,184,0.5)"} />)}
++          </Bar>
++          <Line yAxisId="p" type="monotone" dataKey="acum" name="Acumulado" stroke="#f59e0b" strokeWidth={2.5} dot={{ r: 3.5, fill: "#f59e0b" }} isAnimationActive animationDuration={1100} />
++        </ComposedChart>
++      </ResponsiveContainer>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/charts/Ranking.jsx b/frontend/src/components/charts/Ranking.jsx
+index 2e046a3..eea68c5 100644
+--- a/frontend/src/components/charts/Ranking.jsx
++++ b/frontend/src/components/charts/Ranking.jsx
+@@ -12,7 +12,7 @@ function colorEscala(t) {
+   return `rgb(${c[0]},${c[1]},${c[2]})`;
+ }
+ 
+-export default function Ranking({ datos, metNombre, foco, grande, alto }) {
++export default function Ranking({ datos, metNombre, foco, grande, alto, onSelect }) {
+   if (!datos.length) return <div className="aviso">Sin datos para este desglose.</div>;
+   const esc = esMonto(metNombre) ? 1e6 : 1;
+   const base = grande ? datos : topConOtros(datos, foco);
+@@ -31,7 +31,7 @@ export default function Ranking({ datos, metNombre, foco, grande, alto }) {
+             formatter={(v) => [fmtValor(metNombre, v), metNombre]}
+             contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" }}
+           />
+-          <Bar dataKey="valor" radius={[0, 5, 5, 0]} isAnimationActive animationDuration={650}>
++          <Bar dataKey="valor" radius={[0, 5, 5, 0]} isAnimationActive animationDuration={650} cursor={onSelect ? "pointer" : undefined} onClick={(d) => onSelect && !/^Otros \(/.test(d.nombre) && onSelect(d.nombre)}>
+             {filas.map((f) => (
+               <Cell key={f.nombre} fill={foco === "Todos" ? colorEscala(f.valor / max) : f.nombre === foco ? COLOR_FOCO : COLOR_APAGADO} />
+             ))}
+diff --git a/frontend/src/components/charts/Vencimientos.jsx b/frontend/src/components/charts/Vencimientos.jsx
+new file mode 100644
+index 0000000..904176e
+--- /dev/null
++++ b/frontend/src/components/charts/Vencimientos.jsx
+@@ -0,0 +1,30 @@
++import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from "recharts";
++import { COLOR_ESTATUS } from "../../lib/resumen";
++
++const tip = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" };
++
++/** Calendario de vencimientos: contratos que terminan cada mes (color por urgencia) y su monto. */
++export default function Vencimientos({ datos, alto }) {
++  if (!datos.length || datos.every((d) => !d.contratos)) return <div className="aviso">No hay fechas de término para armar el calendario.</div>;
++  return (
++    <div style={{ width: "100%", height: alto }}>
++      <div className="legend" style={{ marginBottom: 4 }}>
++        {["Vencido", "Por vencer", "Vigente"].map((e) => <span key={e}><i style={{ background: COLOR_ESTATUS[e] }} />{e}</span>)}
++        <span><i style={{ background: "#2563eb", borderRadius: 2, height: 3, marginTop: 5 }} />Monto ($ M)</span>
++      </div>
++      <ResponsiveContainer>
++        <ComposedChart data={datos} margin={{ top: 8, right: 10, bottom: 4, left: 0 }}>
++          <CartesianGrid stroke="var(--grid)" vertical={false} />
++          <XAxis dataKey="etiqueta" tick={{ fontSize: 10.5, fill: "currentColor" }} interval={0} angle={-35} textAnchor="end" height={48} />
++          <YAxis yAxisId="c" allowDecimals={false} width={30} tick={{ fontSize: 11, fill: "currentColor" }} />
++          <YAxis yAxisId="m" orientation="right" width={48} tick={{ fontSize: 11, fill: "currentColor" }} tickFormatter={(v) => `$${v.toFixed(0)}M`} />
++          <Tooltip contentStyle={tip} formatter={(v, n) => (n === "Monto" ? [`$${Number(v).toLocaleString("es-MX", { maximumFractionDigits: 1 })} M`, n] : [v, n])} />
++          <Bar yAxisId="c" dataKey="contratos" name="Contratos que vencen" radius={[6, 6, 0, 0]} isAnimationActive animationDuration={800}>
++            {datos.map((d) => <Cell key={d.clave} fill={COLOR_ESTATUS[d.estatus]} />)}
++          </Bar>
++          <Line yAxisId="m" type="monotone" dataKey="monto" name="Monto" stroke="#2563eb" strokeWidth={2.2} dot={false} isAnimationActive animationDuration={1100} />
++        </ComposedChart>
++      </ResponsiveContainer>
++    </div>
++  );
++}
+diff --git a/frontend/src/lib/importarServicios.js b/frontend/src/lib/importarServicios.js
+new file mode 100644
+index 0000000..fa0290b
+--- /dev/null
++++ b/frontend/src/lib/importarServicios.js
+@@ -0,0 +1,187 @@
++// Lectura de Excel (.xlsx) o CSV directamente en el navegador y conversión a filas de la tabla "servicios".
++// El .xlsx se abre sin librerías externas: es un zip con XML; se descomprime con DecompressionStream.
++
++/* ------------------------------------------------------------------ CSV */
++export function leerCsv(texto) {
++  const t = texto.replace(/^﻿/, "");
++  const primera = t.split(/\r?\n/, 1)[0] || "";
++  const delim = (primera.match(/;/g) || []).length > (primera.match(/,/g) || []).length ? ";" : ",";
++  const filas = [];
++  let fila = [];
++  let celda = "";
++  let comillas = false;
++  for (let i = 0; i < t.length; i++) {
++    const c = t[i];
++    if (comillas) {
++      if (c === '"' && t[i + 1] === '"') { celda += '"'; i++; } else if (c === '"') comillas = false; else celda += c;
++    } else if (c === '"') comillas = true;
++    else if (c === delim) { fila.push(celda); celda = ""; } else if (c === "\n" || c === "\r") {
++      if (c === "\r" && t[i + 1] === "\n") i++;
++      fila.push(celda); filas.push(fila); fila = []; celda = "";
++    } else celda += c;
++  }
++  if (celda !== "" || fila.length) { fila.push(celda); filas.push(fila); }
++  return filas;
++}
++
++/* ----------------------------------------------------------------- XLSX */
++async function abrirZip(buf) {
++  const dv = new DataView(buf);
++  const u8 = new Uint8Array(buf);
++  let e = buf.byteLength - 22;
++  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
++  if (e < 0) throw new Error("El archivo no es un .xlsx válido.");
++  const total = dv.getUint16(e + 10, true);
++  let p = dv.getUint32(e + 16, true);
++  const archivos = {};
++  for (let i = 0; i < total && dv.getUint32(p, true) === 0x02014b50; i++) {
++    const metodo = dv.getUint16(p + 10, true);
++    const csize = dv.getUint32(p + 20, true);
++    const nlen = dv.getUint16(p + 28, true);
++    const elen = dv.getUint16(p + 30, true);
++    const clen = dv.getUint16(p + 32, true);
++    const lho = dv.getUint32(p + 42, true);
++    archivos[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen))] = { metodo, csize, lho };
++    p += 46 + nlen + elen + clen;
++  }
++  return {
++    existe: (n) => !!archivos[n],
++    async leer(nombre) {
++      const f = archivos[nombre];
++      if (!f) return null;
++      const ini = f.lho + 30 + dv.getUint16(f.lho + 26, true) + dv.getUint16(f.lho + 28, true);
++      const datos = u8.subarray(ini, ini + f.csize);
++      if (f.metodo === 0) return new TextDecoder().decode(datos);
++      const flujo = new Blob([datos]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
++      return new Response(flujo).text();
++    },
++  };
++}
++
++const xml = (t) => new DOMParser().parseFromString(t, "application/xml");
++const colIdx = (ref) => [...ref.replace(/\d+/g, "")].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
++
++function hojaAMatriz(doc, compartidas) {
++  const m = [];
++  for (const c of doc.getElementsByTagName("c")) {
++    const ref = c.getAttribute("r");
++    if (!ref) continue;
++    const fila = parseInt(ref.replace(/\D/g, ""), 10) - 1;
++    const col = colIdx(ref);
++    const t = c.getAttribute("t");
++    let v = c.getElementsByTagName("v")[0]?.textContent ?? "";
++    if (t === "s") v = compartidas[parseInt(v, 10)] ?? "";
++    else if (t === "inlineStr") v = [...c.getElementsByTagName("t")].map((x) => x.textContent).join("");
++    else if (t === "n" || t === null) v = v === "" ? "" : Number(v);
++    (m[fila] ||= [])[col] = v;
++  }
++  return Array.from(m, (f) => f || []);
++}
++
++export async function leerXlsx(buf) {
++  const zip = await abrirZip(buf);
++  const compartidas = zip.existe("xl/sharedStrings.xml")
++    ? [...xml(await zip.leer("xl/sharedStrings.xml")).getElementsByTagName("si")].map((si) => [...si.getElementsByTagName("t")].map((t) => t.textContent).join(""))
++    : [];
++  const libro = xml(await zip.leer("xl/workbook.xml"));
++  const rels = xml(await zip.leer("xl/_rels/workbook.xml.rels"));
++  const destino = {};
++  for (const r of rels.getElementsByTagName("Relationship")) destino[r.getAttribute("Id")] = r.getAttribute("Target");
++  const hojas = [...libro.getElementsByTagName("sheet")].map((s) => {
++    const id = s.getAttribute("r:id") || s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
++    const t = destino[id] || "";
++    return { nombre: s.getAttribute("name"), ruta: t.startsWith("/") ? t.slice(1) : `xl/${t}` };
++  });
++  const resultado = [];
++  for (const h of hojas) {
++    const contenido = await zip.leer(h.ruta);
++    if (contenido) resultado.push({ nombre: h.nombre, matriz: hojaAMatriz(xml(contenido), compartidas) });
++  }
++  return resultado;
++}
++
++/* -------------------------------------------------------- Mapeo a columnas */
++const limpio = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
++
++/** Devuelve la columna de "servicios" que corresponde a un encabezado, o null. */
++export function columnaDe(encabezado) {
++  const h = limpio(encabezado);
++  if (!h) return null;
++  if (h.includes("fecha")) return /inic/.test(h) ? "fecha_inicio" : /termin|fin|venc/.test(h) ? "fecha_termino" : null;
++  if (h.includes("estatus")) return "estatus";
++  if (/ejercicio|periodo|anio/.test(h)) return "ejercicio_fiscal";
++  if (h.includes("contrato")) return "no_contrato";
++  const nivel = /min/.test(h) ? "min" : /max/.test(h) ? "max" : null;
++  if (/monto|importe/.test(h) && nivel) {
++    if (/s(in)?iva/.test(h)) return `monto_${nivel}_sin_iva`;
++    if (/c(on)?iva/.test(h)) return `monto_${nivel}_con_iva`;
++    return null;
++  }
++  if (/operari|element|personal/.test(h) && nivel) return `operarios_${nivel}`;
++  if (h.includes("unidad")) return "unidades";
++  if (h.includes("empresa")) return "empresa";
++  if (h === "estado" || h.includes("federativa")) return "estado";
++  if (h.includes("dependencia") || h.startsWith("entidad") || h === "cliente") return "dependencia";
++  return null;
++}
++
++const NUMERICAS = ["unidades", "operarios_min", "operarios_max", "monto_min_sin_iva", "monto_max_sin_iva", "monto_min_con_iva", "monto_max_con_iva"];
++const FECHAS = ["fecha_inicio", "fecha_termino"];
++export const COLUMNAS = ["dependencia", "estado", "empresa", ...NUMERICAS, ...FECHAS, "no_contrato", "ejercicio_fiscal", "estatus"];
++
++function numero(v) {
++  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
++  const n = Number(String(v ?? "").replace(/[$\s,]/g, ""));
++  return Number.isFinite(n) ? n : 0;
++}
++function fecha(v) {
++  if (v === "" || v == null) return "";
++  if (typeof v === "number" || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
++    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(v)) * 864e5);
++    return d.toISOString().slice(0, 10);
++  }
++  return String(v).trim();
++}
++
++/** Busca la fila de encabezados (la primera con "dependencia") y convierte el resto en filas de la tabla. */
++export function matrizAServicios(matriz) {
++  const iEnc = matriz.slice(0, 15).findIndex((f) => f.some((c) => columnaDe(c) === "dependencia"));
++  if (iEnc < 0) return { filas: [], reconocidas: [], faltantes: COLUMNAS, error: 'No encontré una columna "Dependencia" en las primeras filas.' };
++  const mapa = {};
++  matriz[iEnc].forEach((c, i) => { const col = columnaDe(c); if (col && !(col in mapa)) mapa[col] = i; });
++  const filas = [];
++  const calculadas = new Set();
++  for (const f of matriz.slice(iEnc + 1)) {
++    const r = {};
++    for (const col of COLUMNAS) {
++      const v = col in mapa ? f[mapa[col]] : undefined;
++      r[col] = NUMERICAS.includes(col) ? numero(v) : FECHAS.includes(col) ? fecha(v) : String(v ?? "").trim();
++    }
++    if (!r.dependencia) continue;
++    // Si solo viene un monto (con o sin IVA) se calcula el otro con IVA 16 %.
++    for (const n of ["min", "max"]) {
++      const sin = `monto_${n}_sin_iva`;
++      const con = `monto_${n}_con_iva`;
++      if (!(con in mapa) && sin in mapa) { r[con] = Math.round(r[sin] * 1.16); calculadas.add(con); }
++      if (!(sin in mapa) && con in mapa) { r[sin] = Math.round(r[con] / 1.16); calculadas.add(sin); }
++    }
++    filas.push(r);
++  }
++  const reconocidas = COLUMNAS.filter((c) => c in mapa);
++  const calc = COLUMNAS.filter((c) => calculadas.has(c));
++  return { filas, reconocidas, calculadas: calc, faltantes: COLUMNAS.filter((c) => !(c in mapa) && !calculadas.has(c)), error: filas.length ? "" : "El archivo no tiene filas con dependencia." };
++}
++
++/** Lee un File (.xlsx, .csv) y devuelve { filas, reconocidas, faltantes, error, hoja }. */
++export async function leerArchivoServicios(archivo) {
++  if (/\.xlsx$/i.test(archivo.name)) {
++    const hojas = await leerXlsx(await archivo.arrayBuffer());
++    for (const h of hojas) {
++      const r = matrizAServicios(h.matriz);
++      if (!r.error) return { ...r, hoja: h.nombre };
++    }
++    return { filas: [], reconocidas: [], faltantes: COLUMNAS, error: 'Ninguna hoja del libro tiene una columna "Dependencia".', hoja: "" };
++  }
++  if (/\.xls$/i.test(archivo.name)) throw new Error("El formato .xls antiguo no se puede leer: guárdalo como .xlsx o CSV.");
++  return { ...matrizAServicios(leerCsv(await archivo.text())), hoja: "CSV" };
++}
+diff --git a/frontend/src/lib/resumen.js b/frontend/src/lib/resumen.js
+index 15a407d..ef73ee0 100644
+--- a/frontend/src/lib/resumen.js
++++ b/frontend/src/lib/resumen.js
+@@ -9,7 +9,7 @@ export const PALETA = ["#2563eb", "#0ea5e9", "#14b8a6", "#f59e0b", "#8b5cf6", "#
+ export const COLOR_ESTATUS = { Vigente: "#10b981", "Por vencer": "#f59e0b", Vencido: "#ef4444", "Sin fecha": "#94a3b8" };
+ export const ORDEN_ESTATUS = ["Vigente", "Por vencer", "Vencido", "Sin fecha"];
+ 
+-export const DIMENSIONES = { Dependencia: "dependencia", Estado: "estado", Empresa: "empresa" };
++export const DIMENSIONES = { Dependencia: "dependencia", Estado: "estado", Empresa: "empresa", Gerencia: "gerencia" };
+ export const METRICAS = { "Monto máx. c/IVA": "monto_max_con_iva", Unidades: "unidades", "Operarios máx.": "operarios_max" };
+ export const VISTAS = ["Composición", "Vigencia", "Dispersión", "Detalle"];
+ 
+@@ -233,3 +233,98 @@ export function vigenciaDatos(rows, grande) {
+   filas = filas.map((f) => ({ ...f, estatus: estatusVigencia(f.fin, ref) })).sort((a, b) => a.fin - b.fin);
+   return { filas, hoy: ref };
+ }
++
++// ---------- Análisis estadístico ----------
++/** Monto por contrato (un contrato puede tener varias filas). Devuelve [{ contrato, dependencia, estado, valor, fin }]. */
++export function montosPorContrato(rows, metKey = "monto_max_con_iva") {
++  const mapa = new Map();
++  rows.forEach((r, i) => {
++    const k = esVacio(r.no_contrato) ? `fila-${i}` : String(r.no_contrato).trim();
++    const g = mapa.get(k) || { contrato: esVacio(r.no_contrato) ? "—" : k, dependencia: esVacio(r.dependencia) ? "—" : String(r.dependencia).trim(), estado: esVacio(r.estado) ? "—" : String(r.estado).trim(), valor: 0, fin: null };
++    g.valor += num(r[metKey]);
++    const f = parseFecha(r.fecha_termino);
++    if (f && (!g.fin || f > g.fin)) g.fin = f;
++    mapa.set(k, g);
++  });
++  return [...mapa.values()];
++}
++
++const cuantil = (orden, q) => {
++  if (!orden.length) return 0;
++  const pos = (orden.length - 1) * q;
++  const base = Math.floor(pos);
++  return orden[base] + (orden[Math.min(base + 1, orden.length - 1)] - orden[base]) * (pos - base);
++};
++
++export function estadisticos(valores) {
++  const v = valores.filter(Number.isFinite).sort((a, b) => a - b);
++  const n = v.length;
++  if (!n) return { n: 0, media: 0, mediana: 0, desv: 0, p90: 0, min: 0, max: 0, cv: 0 };
++  const media = v.reduce((a, x) => a + x, 0) / n;
++  const desv = Math.sqrt(v.reduce((a, x) => a + (x - media) ** 2, 0) / n);
++  return { n, media, mediana: cuantil(v, 0.5), desv, p90: cuantil(v, 0.9), min: v[0], max: v[n - 1], cv: media ? (desv / media) * 100 : 0 };
++}
++
++/** Índice Herfindahl-Hirschman (0-10 000) y cuántos elementos suman el 80 % del total. */
++export function concentracion(serie) {
++  const total = serie.reduce((a, s) => a + s.valor, 0);
++  if (!serie.length || total <= 0) return { hhi: 0, nivel: "—", n80: 0, n: serie.length };
++  const hhi = serie.reduce((a, s) => a + ((s.valor / total) * 100) ** 2, 0);
++  let acum = 0;
++  let n80 = 0;
++  for (const s of serie) {
++    acum += s.valor;
++    n80 += 1;
++    if (acum / total >= 0.8) break;
++  }
++  return { hhi, nivel: hhi < 1500 ? "baja" : hhi < 2500 ? "moderada" : "alta", n80, n: serie.length };
++}
++
++/** Datos del Pareto: valor y porcentaje acumulado, con el resto agrupado en "Otros". */
++export function pareto(serie, foco = "Todos", n = 12) {
++  const total = serie.reduce((a, s) => a + s.valor, 0);
++  if (!total) return [];
++  let acum = 0;
++  return topConOtros(serie, foco, n).map((s) => {
++    acum += s.valor;
++    return { nombre: s.nombre, valor: s.valor, pct: (s.valor / total) * 100, acum: (acum / total) * 100 };
++  });
++}
++
++/** Histograma de montos por contrato (en millones). */
++export function histograma(valoresM, bins = 8) {
++  const v = valoresM.filter((x) => Number.isFinite(x) && x >= 0);
++  if (!v.length) return [];
++  const max = Math.max(...v);
++  const min = Math.min(...v);
++  if (max === min) return [{ desde: min, hasta: max, n: v.length, etiqueta: `${min.toFixed(1)}` }];
++  const k = Math.min(bins, Math.max(3, Math.ceil(Math.sqrt(v.length))));
++  const paso = (max - min) / k;
++  const cubos = Array.from({ length: k }, (_, i) => ({ desde: min + i * paso, hasta: min + (i + 1) * paso, n: 0 }));
++  v.forEach((x) => cubos[Math.min(k - 1, Math.floor((x - min) / paso))].n++);
++  return cubos.map((c) => ({ ...c, etiqueta: `${c.desde.toFixed(1)}–${c.hasta.toFixed(1)}` }));
++}
++export const cuboDe = (cubos, valor) => cubos.find((c, i) => valor >= c.desde && (valor < c.hasta || i === cubos.length - 1))?.etiqueta;
++
++/** Contratos que vencen cada mes (con su monto), desde hace 3 meses hasta el último vencimiento (máx. 24 meses). */
++export function vencimientosMensuales(rows) {
++  const ref = hoy();
++  const contratos = montosPorContrato(rows).filter((c) => c.fin);
++  if (!contratos.length) return [];
++  const inicio = new Date(ref.getFullYear(), ref.getMonth() - 3, 1);
++  const finMax = new Date(Math.max(...contratos.map((c) => c.fin.getTime())));
++  const tope = new Date(ref.getFullYear(), ref.getMonth() + 21, 1);
++  const meses = [];
++  for (let d = new Date(inicio); d <= finMax && d <= tope; d.setMonth(d.getMonth() + 1)) {
++    meses.push({ clave: `${d.getFullYear()}-${d.getMonth()}`, fecha: new Date(d), contratos: 0, monto: 0 });
++  }
++  for (const c of contratos) {
++    const m = meses.find((x) => x.clave === `${c.fin.getFullYear()}-${c.fin.getMonth()}`);
++    if (m) { m.contratos += 1; m.monto += c.valor / 1e6; }
++  }
++  return meses.map((m) => ({
++    ...m,
++    etiqueta: m.fecha.toLocaleDateString("es-MX", { month: "short", year: "2-digit" }),
++    estatus: m.fecha < new Date(ref.getFullYear(), ref.getMonth(), 1) ? "Vencido" : m.fecha <= new Date(ref.getFullYear(), ref.getMonth() + 3, 1) ? "Por vencer" : "Vigente",
++  }));
++}
+diff --git a/frontend/src/styles-extra.css b/frontend/src/styles-extra.css
+index d9704b9..d97b2d0 100644
+--- a/frontend/src/styles-extra.css
++++ b/frontend/src/styles-extra.css
+@@ -259,3 +259,12 @@
+   .onode-w, .ochip, .oscroll, .otree li::before, .otree li::after, .otree ul ul::before, .onode.root, .hit { animation: none !important; }
+   .otree ul ul > li > .onode-w::before { display: none; }
+ }
++
++/* ---------- Resumen Global: análisis estadístico e importación ---------- */
++.analisis { background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 7%, var(--card)), var(--card) 45%); }
++.analisis .ph { padding-right: 0; }
++.analisis .kpi-val { font-size: clamp(1.1rem, 1.5vw, 1.5rem); }
++.nota { padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--green, #10b981) 40%, var(--border)); background: color-mix(in srgb, var(--green, #10b981) 10%, var(--card)); font-size: .86rem; cursor: pointer; }
++.imp-ok { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-2); display: grid; gap: 8px; font-size: .88rem; }
++.imp-cols { display: flex; flex-wrap: wrap; gap: 6px; }
++.imp-falta { opacity: .55; }
+diff --git a/frontend/src/tabs/ResumenGlobal.jsx b/frontend/src/tabs/ResumenGlobal.jsx
+index a5ef7fd..0ac8ae8 100644
+--- a/frontend/src/tabs/ResumenGlobal.jsx
++++ b/frontend/src/tabs/ResumenGlobal.jsx
+@@ -9,19 +9,25 @@ import Composicion from "../components/charts/Composicion";
+ import Vigencia from "../components/charts/Vigencia";
+ import Dispersion from "../components/charts/Dispersion";
+ import Detalle from "../components/charts/Detalle";
++import Pareto from "../components/charts/Pareto";
++import Distribucion from "../components/charts/Distribucion";
++import Vencimientos from "../components/charts/Vencimientos";
++import ImportarServicios from "../components/ImportarServicios";
+ import {
+   DIMENSIONES, METRICAS, VISTAS, COLOR_ESTATUS, ORDEN_ESTATUS, PERIODO_FISCAL_INICIAL,
+   aniosDisponibles, filtrarPeriodo, calcularKpis, calcularInsights, ranking, detalle, composicion,
+   dispersion, vigenciaDatos, mdp, moneda, entero, pct,
++  montosPorContrato, estadisticos, concentracion, pareto, histograma, vencimientosMensuales,
+ } from "../lib/resumen";
+ 
+ const FILTROS = [
+   { clave: "estado", etiqueta: "Estado", vacio: "Todos" },
+   { clave: "dependencia", etiqueta: "Dependencia", vacio: "Todas" },
+   { clave: "empresa", etiqueta: "Empresa operando", vacio: "Todas" },
++  { clave: "gerencia", etiqueta: "Gerencia responsable", vacio: "Todas" },
+   { clave: "estatus", etiqueta: "Estatus", vacio: "Todos" },
+ ];
+-const SIN_FILTROS = { estado: [], dependencia: [], empresa: [], estatus: [] };
++const SIN_FILTROS = { estado: [], dependencia: [], empresa: [], gerencia: [], estatus: [] };
+ 
+ const opciones = (rows, clave) => [...new Set(rows.map((r) => r[clave]).filter((v) => v != null && String(v).trim() !== "").map(String))].sort((a, b) => a.localeCompare(b, "es"));
+ 
+@@ -46,7 +52,9 @@ function Segmentado({ opciones: ops, valor, onChange }) {
+   );
+ }
+ 
+-export default function ResumenGlobal() {
++const ANALISIS = ["Pareto", "Distribución", "Vencimientos"];
++
++export default function ResumenGlobal({ esAdmin }) {
+   const [rows, setRows] = useState([]);
+   const [cargando, setCargando] = useState(true);
+   const [error, setError] = useState("");
+@@ -60,6 +68,11 @@ export default function ResumenGlobal() {
+   const [foco, setFoco] = useState("Todos");
+   const [vista, setVista] = useState("Composición");
+   const [ampliado, setAmpliado] = useState(false);
++  const [analisis, setAnalisis] = useState("Pareto");
++  const [importando, setImportando] = useState(false);
++  const [fuente, setFuente] = useState("Supabase");
++  const [origen, setOrigen] = useState("");
++  const [aviso, setAviso] = useState("");
+ 
+   const cargar = useCallback(() => {
+     setCargando(true);
+@@ -67,6 +80,8 @@ export default function ResumenGlobal() {
+     api.obtenerServicios()
+       .then((d) => {
+         setRows(d.filas);
++        if (d.fuente) setFuente(d.fuente);
++        setOrigen(d.origen || "");
+         setHora(new Date().toLocaleTimeString("es-MX", { hour12: false }));
+       })
+       .catch((e) => setError(e.message))
+@@ -106,6 +121,15 @@ export default function ResumenGlobal() {
+   const dfFoco = useMemo(() => (foco === "Todos" ? df : df.filter((r) => String(r[dimKey]).trim() === foco)), [df, dimKey, foco]);
+   const kf = useMemo(() => calcularKpis(dfFoco), [dfFoco]);
+ 
++  // ---- Análisis estadístico (responde al foco, al desglose y a la métrica) ----
++  const alternarFoco = (nombre) => setFoco((f) => (f === nombre ? "Todos" : nombre));
++  const contratosFoco = useMemo(() => montosPorContrato(dfFoco), [dfFoco]);
++  const est = useMemo(() => estadisticos(contratosFoco.map((c) => c.valor)), [contratosFoco]);
++  const conc = useMemo(() => concentracion(serie), [serie]);
++  const par = useMemo(() => pareto(serie, foco), [serie, foco]);
++  const cubos = useMemo(() => histograma(contratosFoco.map((c) => c.valor / 1e6)), [contratosFoco]);
++  const venc = useMemo(() => vencimientosMensuales(dfFoco), [dfFoco]);
++
+   // Se remonta cuando cambian los filtros para repetir la animación de entrada (como anim0/anim1 en Streamlit).
+   const firma = `${periodo}|${JSON.stringify(filtros)}`;
+   const firmaPanel = `${firma}|${dim}|${met}|${foco}`;
+@@ -129,6 +153,15 @@ export default function ResumenGlobal() {
+     { etiqueta: "Cobertura", icono: "🗺️", color: "#f59e0b", valor: `${kf.entidades} · ${kf.estados}`, detalle: "dependencias · estados", porcentaje: null },
+   ];
+ 
++  const kpisStats = [
++    { etiqueta: "Media por contrato", icono: "📊", color: "#2563eb", valor: mdp(est.media), detalle: `${est.n} contrato(s)`, porcentaje: est.max ? (est.media / est.max) * 100 : null, titulo: moneda(est.media) },
++    { etiqueta: "Mediana", icono: "🎯", color: "#8b5cf6", valor: mdp(est.mediana), detalle: est.media && est.mediana < est.media ? "Por debajo de la media: pocos contratos grandes" : "Contrato típico", porcentaje: est.max ? (est.mediana / est.max) * 100 : null, titulo: moneda(est.mediana) },
++    { etiqueta: "Desviación estándar", icono: "↔️", color: "#0d9488", valor: mdp(est.desv), detalle: `Variación ${est.cv.toFixed(0)}% de la media`, porcentaje: Math.min(est.cv, 100), titulo: moneda(est.desv) },
++    { etiqueta: "Percentil 90", icono: "📈", color: "#f59e0b", valor: mdp(est.p90), detalle: "El 10% de contratos lo supera", porcentaje: est.max ? (est.p90 / est.max) * 100 : null, titulo: moneda(est.p90) },
++    { etiqueta: "Índice HHI", icono: "🧮", color: "#ef4444", valor: entero(conc.hhi), detalle: `Concentración ${conc.nivel} (por ${dim.toLowerCase()})`, porcentaje: Math.min(conc.hhi / 100, 100) },
++    { etiqueta: "Regla 80/20", icono: "⚖️", color: "#16a34a", valor: `${conc.n80} de ${conc.n}`, detalle: `${dim.toLowerCase()}s suman el 80% de «${met}»`, porcentaje: conc.n ? (conc.n80 / conc.n) * 100 : null },
++  ];
++
+   const resumenChips = [
+     ["🏛️", kp.entidades, "Entidades"], ["🗺️", kp.estados, "Estados"], ["🏢", entero(kp.unidades), "Unidades"], ["📄", kp.contratos, "Contratos"],
+     ["👷", entero(kp.op_min), "Elem. mín."], ["👷", entero(kp.op_max), "Elem. máx."],
+@@ -155,6 +188,10 @@ export default function ResumenGlobal() {
+         pills={[`🗓️ ${hoyTxt}`, <><span className="dot" />Live · filtros en tiempo real</>]}
+       />
+       {error && <div className="aviso" style={{ color: "var(--red)" }}>{error}</div>}
++      {aviso && <div className="nota" onClick={() => setAviso("")}>{aviso}</div>}
++      {!cargando && !error && rows.length === 0 && (
++        <div className="aviso">La tabla <b>{origen === "universal_contratos" ? "universal_contratos" : "servicios"}</b> de Supabase está vacía.{esAdmin && origen === "servicios" ? " Usa «Cargar Excel/CSV a Supabase» en el panel de filtros para subir tu información." : " Carga la información en Supabase y pulsa «Actualizar datos»."}</div>
++      )}
+ 
+       <div className="rg">
+         {/* ============ Panel de controles ============ */}
+@@ -190,6 +227,7 @@ export default function ResumenGlobal() {
+             🔄 {cargando ? "Actualizando…" : "Actualizar datos"}
+           </button>
+           <button className="btn btn-block" onClick={() => descargarCsv(df)} disabled={!df.length}>⬇️ Exportar vista (CSV)</button>
++          {esAdmin && origen === "servicios" && <button className="btn btn-block" onClick={() => setImportando(true)}>⬆️ Cargar Excel/CSV a Supabase</button>}
+         </aside>
+ 
+         {/* ============ Tablero ============ */}
+@@ -256,8 +294,8 @@ export default function ResumenGlobal() {
+ 
+               <div className="servicios-cols">
+                 <div className="chart-box">
+-                  <div className="sub-tit">{met} · por {dim.toLowerCase()}</div>
+-                  <Ranking datos={serie} metNombre={met} foco={foco} grande={false} alto={340} />
++                  <div className="sub-tit">{met} · por {dim.toLowerCase()} <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>· clic en una barra para enfocar</span></div>
++                  <Ranking datos={serie} metNombre={met} foco={foco} grande={false} alto={340} onSelect={alternarFoco} />
+                 </div>
+                 <div className="chart-box">
+                   <div style={{ marginBottom: 10 }}><Segmentado opciones={VISTAS} valor={vista} onChange={setVista} /></div>
+@@ -267,21 +305,63 @@ export default function ResumenGlobal() {
+             </section>
+           )}
+ 
++          {!sinDatos && (
++            <section className="servicios analisis">
++              <div className="ph">
++                <span className="ph-tit">📐 Análisis estadístico</span>
++                <span className="ph-chip">Sobre monto máx. c/IVA por contrato</span>
++                <span className="ph-chip">Foco: {foco}</span>
++              </div>
++              <div key={`st-${firmaPanel}`}><Kpis items={kpisStats} /></div>
++              <div className="field" style={{ justifySelf: "start" }}>
++                <span className="field-label">Gráfica</span>
++                <Segmentado opciones={ANALISIS} valor={analisis} onChange={setAnalisis} />
++              </div>
++              <div className="chart-box" key={`${analisis}-${firmaPanel}`}>
++                {analisis === "Pareto" && (
++                  <>
++                    <div className="sub-tit">Pareto · {met} por {dim.toLowerCase()} · clic en una barra para enfocar</div>
++                    <Pareto datos={par} metNombre={met} foco={foco} onSelect={alternarFoco} alto={360} />
++                  </>
++                )}
++                {analisis === "Distribución" && (
++                  <>
++                    <div className="sub-tit">Distribución de montos por contrato · media {mdp(est.media)} · mediana {mdp(est.mediana)}</div>
++                    <Distribucion cubos={cubos} media={est.media / 1e6} mediana={est.mediana / 1e6} alto={340} />
++                  </>
++                )}
++                {analisis === "Vencimientos" && (
++                  <>
++                    <div className="sub-tit">Calendario de vencimientos · contratos que terminan cada mes</div>
++                    <Vencimientos datos={venc} alto={340} />
++                  </>
++                )}
++              </div>
++            </section>
++          )}
++
+           <div className="statusbar">
+             <span>
+               <span className={`dot ${conectado ? "" : "rojo"}`} />
+-              {conectado ? `Conectado · Base de datos · ${kp.filas.toLocaleString("es-MX")} filas en vista` : "Sin datos / sin conexión"}
++              {conectado ? `Conectado · ${fuente} · ${kp.filas.toLocaleString("es-MX")} filas en vista` : "Sin datos / sin conexión"}
+             </span>
+             <span>{periodoTxt} · actualización #{actualizaciones} · {hora}</span>
+           </div>
+         </div>
+       </div>
+ 
++      {importando && (
++        <ImportarServicios
++          onCerrar={() => setImportando(false)}
++          onListo={(n) => { setImportando(false); setAviso(`✅ Se cargaron ${n} registros en Supabase.`); setPeriodo(null); setFiltros(SIN_FILTROS); cargar(); }}
++        />
++      )}
++
+       {ampliado && (
+         <Modal titulo="🔍 Vista ampliada" onClose={() => setAmpliado(false)}>
+           <div>
+             <div className="sub-tit">Desglose por {dim.toLowerCase()} · {met}</div>
+-            <Ranking datos={serie} metNombre={met} foco={foco} grande alto={420} />
++            <Ranking datos={serie} metNombre={met} foco={foco} grande alto={420} onSelect={alternarFoco} />
+           </div>
+           <div>
+             <div style={{ marginBottom: 10 }}><Segmentado opciones={VISTAS} valor={vista} onChange={setVista} /></div>
+-- 
+2.43.0
+
