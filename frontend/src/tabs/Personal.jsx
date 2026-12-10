@@ -209,14 +209,14 @@ export default function Personal({ clave, soloLectura }) {
     const total = conteo.Todos;
     const cuenta = (...claves) => personas.filter((p) => claves.some((k) => (p.puesto || "").toLowerCase().includes(k))).length;
     const ultimo = clave === "coordinadores"
-      ? { etiqueta: "Servicios asignados", icono: "🧰", color: "#0d9488", valor: personas.reduce((s, p) => s + (Array.isArray(p.servicios) ? p.servicios.reduce((a, x) => a + (parseInt(x["Cantidad real"], 10) || 0), 0) : 0), 0).toLocaleString("es-MX"), detalle: "cantidad real en total", porcentaje: null }
-      : { etiqueta: "Áreas", icono: "🏢", color: "#0d9488", valor: String(new Set(personas.map((p) => p.departamento).filter(Boolean)).size), detalle: `con personal de ${AREAS.length} áreas`, porcentaje: null };
+      ? { etiqueta: "Servicios asignados", icono: "🧰", color: "#19D3F3", valor: personas.reduce((s, p) => s + (Array.isArray(p.servicios) ? p.servicios.reduce((a, x) => a + (parseInt(x["Cantidad real"], 10) || 0), 0) : 0), 0).toLocaleString("es-MX"), detalle: "cantidad real en total", porcentaje: null }
+      : { etiqueta: "Áreas", icono: "🏢", color: "#19D3F3", valor: String(new Set(personas.map((p) => p.departamento).filter(Boolean)).size), detalle: `con personal de ${AREAS.length} áreas`, porcentaje: null };
     return [
-      { etiqueta: clave === "coordinadores" ? "Credenciales" : "Personal", icono: clave === "coordinadores" ? "🪪" : "💼", color: "#2563eb", valor: String(total),
+      { etiqueta: clave === "coordinadores" ? "Credenciales" : "Personal", icono: clave === "coordinadores" ? "🪪" : "💼", color: "#636EFA", valor: String(total),
         detalle: clave === "coordinadores" ? `${cuenta("coordinador")} coordinadores · ${cuenta("gerente")} gerentes` : "personas registradas", porcentaje: null },
-      { etiqueta: "Activos", icono: "✅", color: "#16a34a", valor: String(conteo.Activo), detalle: `${pct(conteo.Activo, total).toFixed(0)}% del total`, porcentaje: pct(conteo.Activo, total) },
-      { etiqueta: "Pendientes", icono: "⏳", color: "#f59e0b", valor: String(conteo.Pendiente), detalle: "por activar", porcentaje: pct(conteo.Pendiente, total) },
-      { etiqueta: "Inactivos", icono: "⛔", color: "#ef4444", valor: String(conteo.Inactivo), detalle: "sin acceso", porcentaje: pct(conteo.Inactivo, total) },
+      { etiqueta: "Activos", icono: "✅", color: "#00CC96", valor: String(conteo.Activo), detalle: `${pct(conteo.Activo, total).toFixed(0)}% del total`, porcentaje: pct(conteo.Activo, total) },
+      { etiqueta: "Pendientes", icono: "⏳", color: "#FFA15A", valor: String(conteo.Pendiente), detalle: "por activar", porcentaje: pct(conteo.Pendiente, total) },
+      { etiqueta: "Inactivos", icono: "⛔", color: "#EF553B", valor: String(conteo.Inactivo), detalle: "sin acceso", porcentaje: pct(conteo.Inactivo, total) },
       ultimo,
     ];
   }, [personas, conteo, clave]);

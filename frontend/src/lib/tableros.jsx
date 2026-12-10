@@ -1,27 +1,23 @@
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LabelList } from "recharts";
 import { moneda, pct, hoyISO, sumarDiasISO } from "./formato";
+import { COLORWAY, TICK, CURSOR_BARRA, TooltipPlotly } from "./graficas";
+import CajaGrafica from "../components/CajaGrafica";
 
 export const ESTATUS_FACTURA = ["Por facturar", "Facturada", "Pagada", "Cancelada"];
 export const ESTATUS_ACUERDO = ["Borrador", "En revisión", "Vigente", "Vencido", "Cancelado"];
 export const DIAS_POR_VENCER = 90;
 
-const COL_FACTURA = { "Por facturar": "#94a3b8", Facturada: "#f59e0b", Pagada: "#10b981", Cancelada: "#ef4444" };
-const COL_ACUERDO = { Borrador: "#94a3b8", "En revisión": "#8b5cf6", Vigente: "#10b981", Vencido: "#ef4444", Cancelado: "#64748b" };
-const PALETA = ["#2563eb", "#0d9488", "#8b5cf6", "#f59e0b", "#ef4444", "#10b981"];
+const COL_FACTURA = { "Por facturar": "#9AA9BF", Facturada: "#FFA15A", Pagada: "#00CC96", Cancelada: "#EF553B" };
+const COL_ACUERDO = { Borrador: "#9AA9BF", "En revisión": "#AB63FA", Vigente: "#00CC96", Vencido: "#EF553B", Cancelado: "#506784" };
+const PALETA = COLORWAY;
 
-const tipTema = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)" };
 const num = (v) => Number(v) || 0;
 
 const vencida = (f) => f["Estatus"] === "Facturada" && f["Vencimiento"] && f["Vencimiento"] < hoyISO();
 const porVencer = (f) => f["Estatus"] === "Vigente" && f["Vigencia hasta"] && f["Vigencia hasta"] <= sumarDiasISO(hoyISO(), DIAS_POR_VENCER);
 
 function Caja({ titulo, children }) {
-  return (
-    <div className="panel">
-      <div className="panel-tit">{titulo}</div>
-      {children}
-    </div>
-  );
+  return <CajaGrafica titulo={titulo}>{children}</CajaGrafica>;
 }
 
 function Dona({ datos, colores }) {
@@ -35,7 +31,7 @@ function Dona({ datos, colores }) {
             label={({ percent }) => `${Math.round(percent * 100)}%`}>
             {con.map((d, i) => <Cell key={d.name} fill={colores[d.name] || PALETA[i % PALETA.length]} />)}
           </Pie>
-          <Tooltip contentStyle={tipTema} formatter={(v, n) => [typeof v === "number" && v > 999 ? moneda(v) : v, n]} />
+          <Tooltip content={<TooltipPlotly formato={(v, n) => [typeof v === "number" && v > 999 ? moneda(v) : v, n]} />} />
         </PieChart>
       </ResponsiveContainer>
       <div className="legend" style={{ justifyContent: "center" }}>
@@ -56,18 +52,18 @@ function Barras({ datos, color, formato, horizontal }) {
           {horizontal ? (
             <>
               <XAxis type="number" hide />
-              <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 11, fill: "var(--muted)" }} axisLine={false} tickLine={false} />
+              <YAxis type="category" dataKey="name" width={130} tick={TICK} axisLine={false} tickLine={false} />
             </>
           ) : (
             <>
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--muted)" }} axisLine={false} tickLine={false} />
+              <XAxis dataKey="name" tick={TICK} axisLine={false} tickLine={false} />
               <YAxis hide />
             </>
           )}
-          <Tooltip contentStyle={tipTema} cursor={{ fill: "var(--tint)" }} formatter={(v) => [formato ? formato(v) : v, ""]} />
-          <Bar dataKey="value" radius={4} isAnimationActive={false}>
+          <Tooltip cursor={CURSOR_BARRA} content={<TooltipPlotly formato={(v) => [formato ? formato(v) : v, "Valor"]} />} />
+          <Bar dataKey="value" radius={3} isAnimationActive={false}>
             {datos.map((d) => <Cell key={d.name} fill={d.color || color} />)}
-            <LabelList dataKey="value" position={horizontal ? "right" : "top"} formatter={formato} style={{ fontSize: 11, fill: "var(--text)" }} />
+            <LabelList dataKey="value" position={horizontal ? "right" : "top"} formatter={formato} style={{ fontSize: 11, fill: "var(--text)", fontWeight: 600 }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -91,11 +87,11 @@ export const TABLEROS = {
       const venc = filas.filter(vencida);
       const montoVenc = venc.reduce((s, f) => s + num(f["Monto c/IVA"]), 0);
       return [
-        { etiqueta: "Facturado", icono: "🧾", color: "#2563eb", valor: moneda(facturado), detalle: `${n("Facturada") + n("Pagada")} facturas`, porcentaje: null },
-        { etiqueta: "Cobrado", icono: "✅", color: "#16a34a", valor: moneda(monto("Pagada")), detalle: `${pct(monto("Pagada"), facturado).toFixed(0)}% de lo facturado`, porcentaje: pct(monto("Pagada"), facturado) },
-        { etiqueta: "Por cobrar", icono: "⏳", color: "#f59e0b", valor: moneda(monto("Facturada")), detalle: `${n("Facturada")} facturas abiertas`, porcentaje: pct(monto("Facturada"), facturado) },
-        { etiqueta: "Vencido", icono: "⚠️", color: "#ef4444", valor: moneda(montoVenc), detalle: `${venc.length} facturas fuera de plazo`, porcentaje: pct(montoVenc, facturado) },
-        { etiqueta: "Por facturar", icono: "📝", color: "#64748b", valor: moneda(monto("Por facturar")), detalle: `${n("Por facturar")} pendientes`, porcentaje: null },
+        { etiqueta: "Facturado", icono: "🧾", color: "#636EFA", valor: moneda(facturado), detalle: `${n("Facturada") + n("Pagada")} facturas`, porcentaje: null },
+        { etiqueta: "Cobrado", icono: "✅", color: "#00CC96", valor: moneda(monto("Pagada")), detalle: `${pct(monto("Pagada"), facturado).toFixed(0)}% de lo facturado`, porcentaje: pct(monto("Pagada"), facturado) },
+        { etiqueta: "Por cobrar", icono: "⏳", color: "#FFA15A", valor: moneda(monto("Facturada")), detalle: `${n("Facturada")} facturas abiertas`, porcentaje: pct(monto("Facturada"), facturado) },
+        { etiqueta: "Vencido", icono: "⚠️", color: "#EF553B", valor: moneda(montoVenc), detalle: `${venc.length} facturas fuera de plazo`, porcentaje: pct(montoVenc, facturado) },
+        { etiqueta: "Por facturar", icono: "📝", color: "#7A8CA5", valor: moneda(monto("Por facturar")), detalle: `${n("Por facturar")} pendientes`, porcentaje: null },
       ];
     },
     visual(filas) {
@@ -110,7 +106,7 @@ export const TABLEROS = {
         <div className="duo" style={{ "--a": 1, "--b": 1.4 }}>
           <Caja titulo="Importe por estatus"><Dona datos={porEstatus} colores={COL_FACTURA} /></Caja>
           <Caja titulo="Por cobrar · top dependencias">
-            {porCobrar.length ? <Barras datos={porCobrar} color="#f59e0b" formato={moneda} horizontal /> : <div className="aviso">Sin facturas abiertas por cobrar.</div>}
+            {porCobrar.length ? <Barras datos={porCobrar} color="#FFA15A" formato={moneda} horizontal /> : <div className="aviso">Sin facturas abiertas por cobrar.</div>}
           </Caja>
         </div>
       );
@@ -133,11 +129,11 @@ export const TABLEROS = {
       const cli = filas.filter((f) => f["Relación"] === "Cliente").length;
       const prov = filas.filter((f) => f["Relación"] === "Proveedor").length;
       return [
-        { etiqueta: "Acuerdos", icono: "🤝", color: "#2563eb", valor: String(n), detalle: `${cli} con clientes · ${prov} con proveedores`, porcentaje: null },
-        { etiqueta: "Vigentes", icono: "✅", color: "#16a34a", valor: String(vig.length), detalle: `${pct(vig.length, n).toFixed(0)}% del total`, porcentaje: pct(vig.length, n) },
-        { etiqueta: `Por vencer (${DIAS_POR_VENCER} d)`, icono: "⏳", color: "#f59e0b", valor: String(pv.length), detalle: "vigentes que cierran pronto", porcentaje: pct(pv.length, vig.length) },
-        { etiqueta: "En trámite", icono: "📝", color: "#8b5cf6", valor: String(tramite), detalle: "borradores y en revisión", porcentaje: pct(tramite, n) },
-        { etiqueta: "Monto vigente", icono: "💰", color: "#0d9488", valor: moneda(vig.reduce((s, f) => s + num(f["Monto"]), 0)), detalle: "suma de acuerdos vigentes", porcentaje: null },
+        { etiqueta: "Acuerdos", icono: "🤝", color: "#636EFA", valor: String(n), detalle: `${cli} con clientes · ${prov} con proveedores`, porcentaje: null },
+        { etiqueta: "Vigentes", icono: "✅", color: "#00CC96", valor: String(vig.length), detalle: `${pct(vig.length, n).toFixed(0)}% del total`, porcentaje: pct(vig.length, n) },
+        { etiqueta: `Por vencer (${DIAS_POR_VENCER} d)`, icono: "⏳", color: "#FFA15A", valor: String(pv.length), detalle: "vigentes que cierran pronto", porcentaje: pct(pv.length, vig.length) },
+        { etiqueta: "En trámite", icono: "📝", color: "#AB63FA", valor: String(tramite), detalle: "borradores y en revisión", porcentaje: pct(tramite, n) },
+        { etiqueta: "Monto vigente", icono: "💰", color: "#19D3F3", valor: moneda(vig.reduce((s, f) => s + num(f["Monto"]), 0)), detalle: "suma de acuerdos vigentes", porcentaje: null },
       ];
     },
     visual(filas) {
@@ -145,7 +141,7 @@ export const TABLEROS = {
       const rel = ["Cliente", "Proveedor"].map((r) => ({ name: r, value: filas.filter((f) => f["Relación"] === r).length }));
       return (
         <div className="duo" style={{ "--a": 1.4, "--b": 1 }}>
-          <Caja titulo="Acuerdos por estatus"><Barras datos={porEstatus} color="#2563eb" /></Caja>
+          <Caja titulo="Acuerdos por estatus"><Barras datos={porEstatus} color="#636EFA" /></Caja>
           <Caja titulo="Clientes vs. proveedores">
             {rel.some((r) => r.value) ? <Dona datos={rel} colores={{}} /> : <div className="aviso">Sin relación cliente/proveedor capturada.</div>}
           </Caja>

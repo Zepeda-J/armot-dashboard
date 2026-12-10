@@ -13,6 +13,7 @@ import Pareto from "../components/charts/Pareto";
 import Distribucion from "../components/charts/Distribucion";
 import Vencimientos from "../components/charts/Vencimientos";
 import ImportarServicios from "../components/ImportarServicios";
+import CajaGrafica from "../components/CajaGrafica";
 import {
   DIMENSIONES, METRICAS, VISTAS, COLOR_ESTATUS, ORDEN_ESTATUS, PERIODO_FISCAL_INICIAL,
   aniosDisponibles, filtrarPeriodo, calcularKpis, calcularInsights, ranking, detalle, composicion,
@@ -140,26 +141,26 @@ export default function ResumenGlobal({ esAdmin }) {
   const tope = Math.max(kp.max_con, kp.max_sin, 1);
 
   const kpisMontos = [
-    { etiqueta: "Mínimo sin IVA", icono: "🪙", color: "#64748b", valor: mdp(kp.min_sin), detalle: pctMax(kp.min_sin, kp.max_sin), porcentaje: (kp.min_sin / tope) * 100, titulo: moneda(kp.min_sin) },
-    { etiqueta: "Máximo sin IVA", icono: "💼", color: "#2563eb", valor: mdp(kp.max_sin), detalle: "Base antes de IVA", porcentaje: (kp.max_sin / tope) * 100, titulo: moneda(kp.max_sin) },
-    { etiqueta: "Mínimo con IVA", icono: "🧾", color: "#0d9488", valor: mdp(kp.min_con), detalle: iva(kp.min_con, kp.min_sin), porcentaje: (kp.min_con / tope) * 100, titulo: moneda(kp.min_con) },
-    { etiqueta: "Máximo con IVA", icono: "💰", color: "#16a34a", valor: mdp(kp.max_con), detalle: iva(kp.max_con, kp.max_sin), porcentaje: (kp.max_con / tope) * 100, titulo: moneda(kp.max_con) },
+    { etiqueta: "Mínimo sin IVA", icono: "🪙", color: "#7A8CA5", valor: mdp(kp.min_sin), detalle: pctMax(kp.min_sin, kp.max_sin), porcentaje: (kp.min_sin / tope) * 100, titulo: moneda(kp.min_sin) },
+    { etiqueta: "Máximo sin IVA", icono: "💼", color: "#636EFA", valor: mdp(kp.max_sin), detalle: "Base antes de IVA", porcentaje: (kp.max_sin / tope) * 100, titulo: moneda(kp.max_sin) },
+    { etiqueta: "Mínimo con IVA", icono: "🧾", color: "#19D3F3", valor: mdp(kp.min_con), detalle: iva(kp.min_con, kp.min_sin), porcentaje: (kp.min_con / tope) * 100, titulo: moneda(kp.min_con) },
+    { etiqueta: "Máximo con IVA", icono: "💰", color: "#00CC96", valor: mdp(kp.max_con), detalle: iva(kp.max_con, kp.max_sin), porcentaje: (kp.max_con / tope) * 100, titulo: moneda(kp.max_con) },
   ];
   const kpisFoco = [
-    { etiqueta: "Unidades", icono: "🏢", color: "#2563eb", valor: entero(kf.unidades), detalle: `${pct(kf.unidades, kp.unidades).toFixed(0)}% del total`, porcentaje: pct(kf.unidades, kp.unidades) },
-    { etiqueta: "Contratos", icono: "📄", color: "#0d9488", valor: kf.contratos, detalle: `${pct(kf.contratos, kp.contratos).toFixed(0)}% del total`, porcentaje: pct(kf.contratos, kp.contratos) },
-    { etiqueta: "Operarios máx.", icono: "👷", color: "#8b5cf6", valor: entero(kf.op_max), detalle: `${pct(kf.op_max, kp.op_max).toFixed(0)}% del total`, porcentaje: pct(kf.op_max, kp.op_max) },
-    { etiqueta: "Monto máx. c/IVA", icono: "💰", color: "#16a34a", valor: mdp(kf.max_con), detalle: `${pct(kf.max_con, kp.max_con).toFixed(0)}% del total`, porcentaje: pct(kf.max_con, kp.max_con) },
-    { etiqueta: "Cobertura", icono: "🗺️", color: "#f59e0b", valor: `${kf.entidades} · ${kf.estados}`, detalle: "dependencias · estados", porcentaje: null },
+    { etiqueta: "Unidades", icono: "🏢", color: "#636EFA", valor: entero(kf.unidades), detalle: `${pct(kf.unidades, kp.unidades).toFixed(0)}% del total`, porcentaje: pct(kf.unidades, kp.unidades) },
+    { etiqueta: "Contratos", icono: "📄", color: "#19D3F3", valor: kf.contratos, detalle: `${pct(kf.contratos, kp.contratos).toFixed(0)}% del total`, porcentaje: pct(kf.contratos, kp.contratos) },
+    { etiqueta: "Operarios máx.", icono: "👷", color: "#AB63FA", valor: entero(kf.op_max), detalle: `${pct(kf.op_max, kp.op_max).toFixed(0)}% del total`, porcentaje: pct(kf.op_max, kp.op_max) },
+    { etiqueta: "Monto máx. c/IVA", icono: "💰", color: "#00CC96", valor: mdp(kf.max_con), detalle: `${pct(kf.max_con, kp.max_con).toFixed(0)}% del total`, porcentaje: pct(kf.max_con, kp.max_con) },
+    { etiqueta: "Cobertura", icono: "🗺️", color: "#FFA15A", valor: `${kf.entidades} · ${kf.estados}`, detalle: "dependencias · estados", porcentaje: null },
   ];
 
   const kpisStats = [
-    { etiqueta: "Media por contrato", icono: "📊", color: "#2563eb", valor: mdp(est.media), detalle: `${est.n} contrato(s)`, porcentaje: est.max ? (est.media / est.max) * 100 : null, titulo: moneda(est.media) },
-    { etiqueta: "Mediana", icono: "🎯", color: "#8b5cf6", valor: mdp(est.mediana), detalle: est.media && est.mediana < est.media ? "Por debajo de la media: pocos contratos grandes" : "Contrato típico", porcentaje: est.max ? (est.mediana / est.max) * 100 : null, titulo: moneda(est.mediana) },
-    { etiqueta: "Desviación estándar", icono: "↔️", color: "#0d9488", valor: mdp(est.desv), detalle: `Variación ${est.cv.toFixed(0)}% de la media`, porcentaje: Math.min(est.cv, 100), titulo: moneda(est.desv) },
-    { etiqueta: "Percentil 90", icono: "📈", color: "#f59e0b", valor: mdp(est.p90), detalle: "El 10% de contratos lo supera", porcentaje: est.max ? (est.p90 / est.max) * 100 : null, titulo: moneda(est.p90) },
-    { etiqueta: "Índice HHI", icono: "🧮", color: "#ef4444", valor: entero(conc.hhi), detalle: `Concentración ${conc.nivel} (por ${dim.toLowerCase()})`, porcentaje: Math.min(conc.hhi / 100, 100) },
-    { etiqueta: "Regla 80/20", icono: "⚖️", color: "#16a34a", valor: `${conc.n80} de ${conc.n}`, detalle: `${dim.toLowerCase()}s suman el 80% de «${met}»`, porcentaje: conc.n ? (conc.n80 / conc.n) * 100 : null },
+    { etiqueta: "Media por contrato", icono: "📊", color: "#636EFA", valor: mdp(est.media), detalle: `${est.n} contrato(s)`, porcentaje: est.max ? (est.media / est.max) * 100 : null, titulo: moneda(est.media) },
+    { etiqueta: "Mediana", icono: "🎯", color: "#AB63FA", valor: mdp(est.mediana), detalle: est.media && est.mediana < est.media ? "Por debajo de la media: pocos contratos grandes" : "Contrato típico", porcentaje: est.max ? (est.mediana / est.max) * 100 : null, titulo: moneda(est.mediana) },
+    { etiqueta: "Desviación estándar", icono: "↔️", color: "#19D3F3", valor: mdp(est.desv), detalle: `Variación ${est.cv.toFixed(0)}% de la media`, porcentaje: Math.min(est.cv, 100), titulo: moneda(est.desv) },
+    { etiqueta: "Percentil 90", icono: "📈", color: "#FFA15A", valor: mdp(est.p90), detalle: "El 10% de contratos lo supera", porcentaje: est.max ? (est.p90 / est.max) * 100 : null, titulo: moneda(est.p90) },
+    { etiqueta: "Índice HHI", icono: "🧮", color: "#EF553B", valor: entero(conc.hhi), detalle: `Concentración ${conc.nivel} (por ${dim.toLowerCase()})`, porcentaje: Math.min(conc.hhi / 100, 100) },
+    { etiqueta: "Regla 80/20", icono: "⚖️", color: "#00CC96", valor: `${conc.n80} de ${conc.n}`, detalle: `${dim.toLowerCase()}s suman el 80% de «${met}»`, porcentaje: conc.n ? (conc.n80 / conc.n) * 100 : null },
   ];
 
   const resumenChips = [
@@ -293,14 +294,21 @@ export default function ResumenGlobal({ esAdmin }) {
               <div key={firmaPanel}><Kpis items={kpisFoco} /></div>
 
               <div className="servicios-cols">
-                <div className="chart-box">
-                  <div className="sub-tit">{met} · por {dim.toLowerCase()} <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>· clic en una barra para enfocar</span></div>
+                <CajaGrafica
+                  titulo={`${met} · por ${dim.toLowerCase()}`}
+                  subtitulo="Clic en una barra para enfocar"
+                  onReiniciar={foco !== "Todos" ? () => setFoco("Todos") : null}
+                >
                   <Ranking datos={serie} metNombre={met} foco={foco} grande={false} alto={340} onSelect={alternarFoco} />
-                </div>
-                <div className="chart-box">
+                </CajaGrafica>
+                <CajaGrafica
+                  titulo={`Vista · ${vista.toLowerCase()}`}
+                  png={vista === "Composición" || vista === "Dispersión"}
+                  onReiniciar={foco !== "Todos" ? () => setFoco("Todos") : null}
+                >
                   <div style={{ marginBottom: 10 }}><Segmentado opciones={VISTAS} valor={vista} onChange={setVista} /></div>
                   {renderVista(false, 340)}
-                </div>
+                </CajaGrafica>
               </div>
             </section>
           )}
@@ -308,7 +316,7 @@ export default function ResumenGlobal({ esAdmin }) {
           {!sinDatos && (
             <section className="servicios analisis">
               <div className="ph">
-                <span className="ph-tit">📐 Análisis estadístico</span>
+                <span className="ph-tit">Análisis estadístico</span>
                 <span className="ph-chip">Sobre monto máx. c/IVA por contrato</span>
                 <span className="ph-chip">Foco: {foco}</span>
               </div>
@@ -317,26 +325,16 @@ export default function ResumenGlobal({ esAdmin }) {
                 <span className="field-label">Gráfica</span>
                 <Segmentado opciones={ANALISIS} valor={analisis} onChange={setAnalisis} />
               </div>
-              <div className="chart-box" key={`${analisis}-${firmaPanel}`}>
-                {analisis === "Pareto" && (
-                  <>
-                    <div className="sub-tit">Pareto · {met} por {dim.toLowerCase()} · clic en una barra para enfocar</div>
-                    <Pareto datos={par} metNombre={met} foco={foco} onSelect={alternarFoco} alto={360} />
-                  </>
-                )}
-                {analisis === "Distribución" && (
-                  <>
-                    <div className="sub-tit">Distribución de montos por contrato · media {mdp(est.media)} · mediana {mdp(est.mediana)}</div>
-                    <Distribucion cubos={cubos} media={est.media / 1e6} mediana={est.mediana / 1e6} alto={340} />
-                  </>
-                )}
-                {analisis === "Vencimientos" && (
-                  <>
-                    <div className="sub-tit">Calendario de vencimientos · contratos que terminan cada mes</div>
-                    <Vencimientos datos={venc} alto={340} />
-                  </>
-                )}
-              </div>
+              <CajaGrafica
+                key={`${analisis}-${firmaPanel}`}
+                titulo={analisis === "Pareto" ? `Pareto · ${met} por ${dim.toLowerCase()}` : analisis === "Distribución" ? "Distribución de montos por contrato" : "Calendario de vencimientos"}
+                subtitulo={analisis === "Pareto" ? "Clic en una barra para enfocar" : analisis === "Distribución" ? `Media ${mdp(est.media)} · mediana ${mdp(est.mediana)}` : "Contratos que terminan cada mes"}
+                onReiniciar={foco !== "Todos" ? () => setFoco("Todos") : null}
+              >
+                {analisis === "Pareto" && <Pareto datos={par} metNombre={met} foco={foco} onSelect={alternarFoco} alto={360} />}
+                {analisis === "Distribución" && <Distribucion cubos={cubos} media={est.media / 1e6} mediana={est.mediana / 1e6} alto={340} />}
+                {analisis === "Vencimientos" && <Vencimientos datos={venc} alto={340} />}
+              </CajaGrafica>
             </section>
           )}
 

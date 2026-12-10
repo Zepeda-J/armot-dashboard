@@ -1,12 +1,13 @@
 // Cálculos del tablero "Resumen Global" (equivalentes a las funciones _preparar_datos,
 // _calcular_kpis, _calcular_insights y fig_* del Streamlit original).
+import { COLORWAY } from "./graficas";
 
 export const PERIODO_FISCAL_INICIAL = 2026; // periodo que se muestra al abrir el tablero
 export const DIAS_POR_VENCER = 90;
 export const TOP_BARRAS_COMPACTO = 8;
 
-export const PALETA = ["#2563eb", "#0ea5e9", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#22c55e", "#ec4899", "#64748b", "#a16207"];
-export const COLOR_ESTATUS = { Vigente: "#10b981", "Por vencer": "#f59e0b", Vencido: "#ef4444", "Sin fecha": "#94a3b8" };
+export const PALETA = COLORWAY;
+export const COLOR_ESTATUS = { Vigente: "#00CC96", "Por vencer": "#FFA15A", Vencido: "#EF553B", "Sin fecha": "#9AA9BF" };
 export const ORDEN_ESTATUS = ["Vigente", "Por vencer", "Vencido", "Sin fecha"];
 
 export const DIMENSIONES = { Dependencia: "dependencia", Estado: "estado", Empresa: "empresa", Gerencia: "gerencia" };
