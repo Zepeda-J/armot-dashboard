@@ -35,6 +35,7 @@ export const api = {
   login: (usuario, password) => solicitud("/auth/login", json("POST", { usuario, password })),
   me: () => solicitud("/auth/me"),
   obtenerServicios: () => solicitud("/servicios"),
+  importarServicios: (filas, modo) => solicitud("/servicios/importar", json("POST", { filas, modo })),
   preguntarIA: (pregunta, historial = []) => solicitud("/ai/chat", json("POST", { pregunta, historial })),
   obtenerArbolDrive: () => solicitud("/drive/tree"),
 

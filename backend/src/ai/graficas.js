@@ -6,6 +6,7 @@ const DIMENSIONES = {
   dependencia: "Dependencia",
   estado: "Estado",
   empresa: "Empresa",
+  gerencia: "Gerencia responsable",
   estatus: "Estatus",
   ejercicio_fiscal: "Ejercicio fiscal",
 };

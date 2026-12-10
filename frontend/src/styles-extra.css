@@ -259,3 +259,12 @@
   .onode-w, .ochip, .oscroll, .otree li::before, .otree li::after, .otree ul ul::before, .onode.root, .hit { animation: none !important; }
   .otree ul ul > li > .onode-w::before { display: none; }
 }
+
+/* ---------- Resumen Global: análisis estadístico e importación ---------- */
+.analisis { background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 7%, var(--card)), var(--card) 45%); }
+.analisis .ph { padding-right: 0; }
+.analisis .kpi-val { font-size: clamp(1.1rem, 1.5vw, 1.5rem); }
+.nota { padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--green, #10b981) 40%, var(--border)); background: color-mix(in srgb, var(--green, #10b981) 10%, var(--card)); font-size: .86rem; cursor: pointer; }
+.imp-ok { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-2); display: grid; gap: 8px; font-size: .88rem; }
+.imp-cols { display: flex; flex-wrap: wrap; gap: 6px; }
+.imp-falta { opacity: .55; }
