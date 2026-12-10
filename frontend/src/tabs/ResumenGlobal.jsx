@@ -9,10 +9,15 @@ import Composicion from "../components/charts/Composicion";
 import Vigencia from "../components/charts/Vigencia";
 import Dispersion from "../components/charts/Dispersion";
 import Detalle from "../components/charts/Detalle";
+import Pareto from "../components/charts/Pareto";
+import Distribucion from "../components/charts/Distribucion";
+import Vencimientos from "../components/charts/Vencimientos";
+import ImportarServicios from "../components/ImportarServicios";
 import {
   DIMENSIONES, METRICAS, VISTAS, COLOR_ESTATUS, ORDEN_ESTATUS, PERIODO_FISCAL_INICIAL,
   aniosDisponibles, filtrarPeriodo, calcularKpis, calcularInsights, ranking, detalle, composicion,
   dispersion, vigenciaDatos, mdp, moneda, entero, pct,
+  montosPorContrato, estadisticos, concentracion, pareto, histograma, vencimientosMensuales,
 } from "../lib/resumen";
 
 const FILTROS = [
@@ -46,7 +51,9 @@ function Segmentado({ opciones: ops, valor, onChange }) {
   );
 }
 
-export default function ResumenGlobal() {
+const ANALISIS = ["Pareto", "Distribución", "Vencimientos"];
+
+export default function ResumenGlobal({ esAdmin }) {
   const [rows, setRows] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -60,6 +67,10 @@ export default function ResumenGlobal() {
   const [foco, setFoco] = useState("Todos");
   const [vista, setVista] = useState("Composición");
   const [ampliado, setAmpliado] = useState(false);
+  const [analisis, setAnalisis] = useState("Pareto");
+  const [importando, setImportando] = useState(false);
+  const [fuente, setFuente] = useState("Supabase · tabla servicios");
+  const [aviso, setAviso] = useState("");
 
   const cargar = useCallback(() => {
     setCargando(true);
@@ -67,6 +78,7 @@ export default function ResumenGlobal() {
     api.obtenerServicios()
       .then((d) => {
         setRows(d.filas);
+        if (d.fuente) setFuente(d.fuente);
         setHora(new Date().toLocaleTimeString("es-MX", { hour12: false }));
       })
       .catch((e) => setError(e.message))
@@ -106,6 +118,15 @@ export default function ResumenGlobal() {
   const dfFoco = useMemo(() => (foco === "Todos" ? df : df.filter((r) => String(r[dimKey]).trim() === foco)), [df, dimKey, foco]);
   const kf = useMemo(() => calcularKpis(dfFoco), [dfFoco]);
 
+  // ---- Análisis estadístico (responde al foco, al desglose y a la métrica) ----
+  const alternarFoco = (nombre) => setFoco((f) => (f === nombre ? "Todos" : nombre));
+  const contratosFoco = useMemo(() => montosPorContrato(dfFoco), [dfFoco]);
+  const est = useMemo(() => estadisticos(contratosFoco.map((c) => c.valor)), [contratosFoco]);
+  const conc = useMemo(() => concentracion(serie), [serie]);
+  const par = useMemo(() => pareto(serie, foco), [serie, foco]);
+  const cubos = useMemo(() => histograma(contratosFoco.map((c) => c.valor / 1e6)), [contratosFoco]);
+  const venc = useMemo(() => vencimientosMensuales(dfFoco), [dfFoco]);
+
   // Se remonta cuando cambian los filtros para repetir la animación de entrada (como anim0/anim1 en Streamlit).
   const firma = `${periodo}|${JSON.stringify(filtros)}`;
   const firmaPanel = `${firma}|${dim}|${met}|${foco}`;
@@ -127,6 +148,15 @@ export default function ResumenGlobal() {
     { etiqueta: "Operarios máx.", icono: "👷", color: "#8b5cf6", valor: entero(kf.op_max), detalle: `${pct(kf.op_max, kp.op_max).toFixed(0)}% del total`, porcentaje: pct(kf.op_max, kp.op_max) },
     { etiqueta: "Monto máx. c/IVA", icono: "💰", color: "#16a34a", valor: mdp(kf.max_con), detalle: `${pct(kf.max_con, kp.max_con).toFixed(0)}% del total`, porcentaje: pct(kf.max_con, kp.max_con) },
     { etiqueta: "Cobertura", icono: "🗺️", color: "#f59e0b", valor: `${kf.entidades} · ${kf.estados}`, detalle: "dependencias · estados", porcentaje: null },
+  ];
+
+  const kpisStats = [
+    { etiqueta: "Media por contrato", icono: "📊", color: "#2563eb", valor: mdp(est.media), detalle: `${est.n} contrato(s)`, porcentaje: est.max ? (est.media / est.max) * 100 : null, titulo: moneda(est.media) },
+    { etiqueta: "Mediana", icono: "🎯", color: "#8b5cf6", valor: mdp(est.mediana), detalle: est.media && est.mediana < est.media ? "Por debajo de la media: pocos contratos grandes" : "Contrato típico", porcentaje: est.max ? (est.mediana / est.max) * 100 : null, titulo: moneda(est.mediana) },
+    { etiqueta: "Desviación estándar", icono: "↔️", color: "#0d9488", valor: mdp(est.desv), detalle: `Variación ${est.cv.toFixed(0)}% de la media`, porcentaje: Math.min(est.cv, 100), titulo: moneda(est.desv) },
+    { etiqueta: "Percentil 90", icono: "📈", color: "#f59e0b", valor: mdp(est.p90), detalle: "El 10% de contratos lo supera", porcentaje: est.max ? (est.p90 / est.max) * 100 : null, titulo: moneda(est.p90) },
+    { etiqueta: "Índice HHI", icono: "🧮", color: "#ef4444", valor: entero(conc.hhi), detalle: `Concentración ${conc.nivel} (por ${dim.toLowerCase()})`, porcentaje: Math.min(conc.hhi / 100, 100) },
+    { etiqueta: "Regla 80/20", icono: "⚖️", color: "#16a34a", valor: `${conc.n80} de ${conc.n}`, detalle: `${dim.toLowerCase()}s suman el 80% de «${met}»`, porcentaje: conc.n ? (conc.n80 / conc.n) * 100 : null },
   ];
 
   const resumenChips = [
@@ -155,6 +185,10 @@ export default function ResumenGlobal() {
         pills={[`🗓️ ${hoyTxt}`, <><span className="dot" />Live · filtros en tiempo real</>]}
       />
       {error && <div className="aviso" style={{ color: "var(--red)" }}>{error}</div>}
+      {aviso && <div className="nota" onClick={() => setAviso("")}>{aviso}</div>}
+      {!cargando && !error && rows.length === 0 && (
+        <div className="aviso">La tabla <b>servicios</b> de Supabase está vacía.{esAdmin ? " Usa «Cargar Excel/CSV a Supabase» en el panel de filtros para subir tu información." : " Pide a un administrador que cargue la información."}</div>
+      )}
 
       <div className="rg">
         {/* ============ Panel de controles ============ */}
@@ -190,6 +224,7 @@ export default function ResumenGlobal() {
             🔄 {cargando ? "Actualizando…" : "Actualizar datos"}
           </button>
           <button className="btn btn-block" onClick={() => descargarCsv(df)} disabled={!df.length}>⬇️ Exportar vista (CSV)</button>
+          {esAdmin && <button className="btn btn-block" onClick={() => setImportando(true)}>⬆️ Cargar Excel/CSV a Supabase</button>}
         </aside>
 
         {/* ============ Tablero ============ */}
@@ -256,8 +291,8 @@ export default function ResumenGlobal() {
 
               <div className="servicios-cols">
                 <div className="chart-box">
-                  <div className="sub-tit">{met} · por {dim.toLowerCase()}</div>
-                  <Ranking datos={serie} metNombre={met} foco={foco} grande={false} alto={340} />
+                  <div className="sub-tit">{met} · por {dim.toLowerCase()} <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>· clic en una barra para enfocar</span></div>
+                  <Ranking datos={serie} metNombre={met} foco={foco} grande={false} alto={340} onSelect={alternarFoco} />
                 </div>
                 <div className="chart-box">
                   <div style={{ marginBottom: 10 }}><Segmentado opciones={VISTAS} valor={vista} onChange={setVista} /></div>
@@ -267,21 +302,63 @@ export default function ResumenGlobal() {
             </section>
           )}
 
+          {!sinDatos && (
+            <section className="servicios analisis">
+              <div className="ph">
+                <span className="ph-tit">📐 Análisis estadístico</span>
+                <span className="ph-chip">Sobre monto máx. c/IVA por contrato</span>
+                <span className="ph-chip">Foco: {foco}</span>
+              </div>
+              <div key={`st-${firmaPanel}`}><Kpis items={kpisStats} /></div>
+              <div className="field" style={{ justifySelf: "start" }}>
+                <span className="field-label">Gráfica</span>
+                <Segmentado opciones={ANALISIS} valor={analisis} onChange={setAnalisis} />
+              </div>
+              <div className="chart-box" key={`${analisis}-${firmaPanel}`}>
+                {analisis === "Pareto" && (
+                  <>
+                    <div className="sub-tit">Pareto · {met} por {dim.toLowerCase()} · clic en una barra para enfocar</div>
+                    <Pareto datos={par} metNombre={met} foco={foco} onSelect={alternarFoco} alto={360} />
+                  </>
+                )}
+                {analisis === "Distribución" && (
+                  <>
+                    <div className="sub-tit">Distribución de montos por contrato · media {mdp(est.media)} · mediana {mdp(est.mediana)}</div>
+                    <Distribucion cubos={cubos} media={est.media / 1e6} mediana={est.mediana / 1e6} alto={340} />
+                  </>
+                )}
+                {analisis === "Vencimientos" && (
+                  <>
+                    <div className="sub-tit">Calendario de vencimientos · contratos que terminan cada mes</div>
+                    <Vencimientos datos={venc} alto={340} />
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+
           <div className="statusbar">
             <span>
               <span className={`dot ${conectado ? "" : "rojo"}`} />
-              {conectado ? `Conectado · Base de datos · ${kp.filas.toLocaleString("es-MX")} filas en vista` : "Sin datos / sin conexión"}
+              {conectado ? `Conectado · ${fuente} · ${kp.filas.toLocaleString("es-MX")} filas en vista` : "Sin datos / sin conexión"}
             </span>
             <span>{periodoTxt} · actualización #{actualizaciones} · {hora}</span>
           </div>
         </div>
       </div>
 
+      {importando && (
+        <ImportarServicios
+          onCerrar={() => setImportando(false)}
+          onListo={(n) => { setImportando(false); setAviso(`✅ Se cargaron ${n} registros en Supabase.`); setPeriodo(null); setFiltros(SIN_FILTROS); cargar(); }}
+        />
+      )}
+
       {ampliado && (
         <Modal titulo="🔍 Vista ampliada" onClose={() => setAmpliado(false)}>
           <div>
             <div className="sub-tit">Desglose por {dim.toLowerCase()} · {met}</div>
-            <Ranking datos={serie} metNombre={met} foco={foco} grande alto={420} />
+            <Ranking datos={serie} metNombre={met} foco={foco} grande alto={420} onSelect={alternarFoco} />
           </div>
           <div>
             <div style={{ marginBottom: 10 }}><Segmentado opciones={VISTAS} valor={vista} onChange={setVista} /></div>
