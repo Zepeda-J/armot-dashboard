@@ -103,3 +103,9 @@ Visible para todos los roles; solo `admin` y `usuario` pueden editar (el rol `pe
 - **Edición:** botón "Editar organigrama" → ✏️ editar, ＋ agregar persona o grupo, 🗑️ eliminar, "Reporta a" para mover a alguien de lugar, y foto por persona (se recorta y reduce a 224 px).
 - **Guardado compartido:** `GET/PUT /api/organigrama` (`backend/src/routes/organigrama.js`) guarda todo el árbol como un documento JSONB en la tabla `organigrama_operacional`, que se crea sola la primera vez (requiere `DATABASE_URL` de Supabase). Sin backend, guarda en el navegador. Hay Exportar/Importar JSON y Restablecer.
 - **Pantalla completa:** botón "⛶ Pantalla completa" (Esc para salir) con zoom y "ajustar a la pantalla".
+
+## Resumen Global: datos y análisis
+
+- **Fuente de datos:** tabla `public.universal_contratos` de Supabase (`GET /api/servicios`, mapeo en `backend/src/db/fuenteServicios.js`; si esa tabla no existe cae a `servicios`). Ya no depende de Drive ni de un Excel suelto. Para forzar la tabla anterior: variable `FUENTE_RESUMEN=servicios`.
+- **Cargar a la tabla `servicios` (solo admin, solo si se usa esa fuente):** botón "⬆️ Cargar Excel/CSV a Supabase" en el panel de filtros. Acepta `.xlsx` o `.csv`, reconoce los encabezados por nombre, calcula montos con/sin IVA si falta uno y permite "Reemplazar todo" (en una transacción) o "Agregar". Backend: `POST /api/servicios/importar`.
+- **Análisis estadístico:** media, mediana, desviación estándar, percentil 90, índice HHI y regla 80/20, más gráficas Pareto, Distribución y Calendario de vencimientos. Clic en una barra del ranking o del Pareto enfoca todo el tablero en esa dependencia/estado/empresa.

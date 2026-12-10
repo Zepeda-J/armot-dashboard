@@ -3,6 +3,7 @@ const { query } = require("../db/supabase");
 const { requireAuth, requireRole } = require("../middleware/auth");
 const { valoresDisponibles, resumenPorDimension, interpretarSalida } = require("../ai/graficas");
 const { contextoSecciones } = require("../ai/secciones");
+const { obtenerFilas } = require("../db/fuenteServicios");
 
 const num = (v) => {
   const n = Number(v);
@@ -227,7 +228,7 @@ router.post("/chat", requireAuth, requireRole("admin", "usuario"), async (req, r
     });
   }
 
-  const filas = (await query("select * from servicios order by id")).rows;
+  const { filas } = await obtenerFilas();
   const prompt = await construirContexto(pregunta.trim(), historial, filas);
   let saturado = false;
 
