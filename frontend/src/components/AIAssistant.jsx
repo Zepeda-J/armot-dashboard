@@ -8,7 +8,6 @@ const avisar = (detalle) => window.dispatchEvent(new CustomEvent("armot:ia-respu
 // El historial vive aquí; las respuestas (texto y gráficas) se muestran en una ventana emergente.
 export default function AIAssistant() {
   const [mensajes, setMensajes] = useState([]);
-  const [pregunta, setPregunta] = useState("");
   const [pensando, setPensando] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const enviarRef = useRef(null);
@@ -43,6 +42,7 @@ export default function AIAssistant() {
       const { accion, texto } = e.detail || {};
       if (accion === "abrir") setAbierto(true);
       else if (accion === "cerrar") setAbierto(false);
+      else if (accion === "alternar") setAbierto((v) => !v);
       else if (accion === "nueva") { if (!pensandoRef.current) setMensajes([]); }
       else if (accion === "preguntar") {
         if (pensandoRef.current) avisar({ error: true, respuesta: "Sigo procesando tu pregunta anterior." });
@@ -53,26 +53,13 @@ export default function AIAssistant() {
     return () => window.removeEventListener("armot:ia", alOrden);
   }, []);
 
-  function desdeBarra(e) {
-    e.preventDefault();
-    const t = pregunta.trim();
-    if (!t) return;
-    setPregunta("");
-    enviar(t);
-  }
+  // Avisa al menú lateral para que marque la entrada como activa.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("armot:ia-estado", { detail: { abierto } }));
+  }, [abierto]);
 
   return (
-    <div className="ai">
-      <h3>🤖 Asistente de IA Armot</h3>
-      <p style={{ fontSize: "0.78rem", color: "var(--muted)" }}>Pregúntame sobre contratos, coordinadores, administración, facturación o acuerdos. Las respuestas y gráficas se abren en un panel lateral.</p>
-      <form className="ai-form" onSubmit={desdeBarra}>
-        <input className="input" value={pregunta} onChange={(e) => setPregunta(e.target.value)} placeholder="¿Qué deseas saber de los datos?" maxLength={1000} />
-        <button className="btn btn-primary" type="submit" disabled={pensando || !pregunta.trim()}>➤</button>
-      </form>
-      <button className="btn btn-block" onClick={() => setAbierto(true)}>
-        💬 {mensajes.length ? `Ver conversación (${mensajes.filter((m) => m.role === "user").length})` : "Abrir asistente"}
-      </button>
-
+    <>
       {abierto && (
         <AIModal
           mensajes={mensajes}
@@ -82,6 +69,6 @@ export default function AIAssistant() {
           onClose={() => setAbierto(false)}
         />
       )}
-    </div>
+    </>
   );
 }

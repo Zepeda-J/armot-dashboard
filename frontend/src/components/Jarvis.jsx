@@ -297,6 +297,18 @@ export default function Jarvis({ pestanas, actual, onNavegar, tema, onTema, onLa
     }
   }
 
+  // El menú lateral enciende/apaga a Jarvis y muestra su estado.
+  const alternarRef = useRef(null);
+  alternarRef.current = () => (activoRef.current ? apagar() : encender());
+  useEffect(() => {
+    const alAlternar = (e) => e.detail?.accion === "alternar" && alternarRef.current();
+    window.addEventListener("armot:jarvis", alAlternar);
+    return () => window.removeEventListener("armot:jarvis", alAlternar);
+  }, []);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("armot:jarvis-estado", { detail: { estado } }));
+  }, [estado]);
+
   // La respuesta de la IA (la emite AIAssistant) se lee en voz alta solo si la pregunta salió de Jarvis.
   useEffect(() => {
     const alResponder = (e) => {
