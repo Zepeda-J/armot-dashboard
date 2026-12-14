@@ -423,3 +423,42 @@
 .lg-lento { margin: 0; min-height: 1.2em; font-size: .8rem; color: var(--muted); }
 @media (max-width: 860px) { .lg-page { grid-template-columns: 1fr; } .lg-art { display: none; } }
 @media (prefers-reduced-motion: reduce) { .lg-page *, .lg-page *::before { animation: none !important; transition: none !important; } .lg-tick path { stroke-dashoffset: 0; } }
+
+/* ---------- Menú lateral con asistentes (F1) ---------- */
+.sidebar { width: 280px; padding: 18px 14px; overflow-x: hidden; transition: width .45s cubic-bezier(.16, 1, .3, 1); }
+.sidebar.rail { width: 76px; }
+.side-txt { transition: opacity .25s; white-space: nowrap; }
+.sidebar.rail .side-txt, .sidebar.rail .side-badge, .sidebar.rail .side-dot { opacity: 0; pointer-events: none; width: 0; overflow: hidden; display: none; }
+.sidebar .brand { padding: 0 4px; white-space: nowrap; }
+.sidebar .user-box { display: flex; align-items: center; gap: 10px; padding: 10px; white-space: nowrap; }
+.sidebar.rail .user-box { padding: 6px; justify-content: center; }
+.user-av { width: 34px; height: 34px; border-radius: 50%; background: var(--btn); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .85rem; flex: none; }
+:root[data-theme="cinetico"] .user-av { color: #0b0c0e; }
+.user-box small { display: block; color: var(--muted); }
+.side-sec { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 0; height: 16px; white-space: nowrap; }
+.sidebar.rail .side-sec { opacity: 0; }
+.side-menu { display: flex; flex-direction: column; gap: 6px; }
+.side-it { position: relative; display: flex; align-items: center; gap: 12px; height: 48px; border: 0; border-radius: 14px; background: transparent; color: var(--text); font: 600 .88rem var(--font); padding: 0 12px; cursor: pointer; text-align: left; white-space: nowrap; transition: background .25s, transform .3s cubic-bezier(.34, 1.56, .64, 1); width: 100%; box-sizing: border-box; }
+.side-it:hover { background: var(--tint); transform: translateX(3px); }
+.side-it:focus-visible, .side-tema button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.side-ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: none; color: var(--blue); background: var(--tint); transition: transform .3s; }
+.side-it:hover .side-ic { transform: rotate(-8deg) scale(1.06); }
+.side-ia { background: linear-gradient(135deg, #4f46e5, #6d5fff); color: #fff; box-shadow: 0 10px 22px rgba(79, 70, 229, .3); }
+.side-ia:hover { background: linear-gradient(135deg, #4f46e5, #6d5fff); transform: translateX(3px) translateY(-1px); }
+.side-ia[aria-pressed="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, #6d5fff 45%, transparent), 0 10px 22px rgba(79, 70, 229, .3); }
+.side-ia .side-ic { background: rgba(255, 255, 255, .2); color: #fff; position: relative; }
+.side-ia .side-ic::after { content: ""; position: absolute; inset: -4px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, .5); opacity: 0; animation: side-halo 2.6s ease-out infinite; }
+@keyframes side-halo { from { transform: scale(.85); opacity: .8; } to { transform: scale(1.25); opacity: 0; } }
+.side-badge { margin-left: auto; font-size: .66rem; font-weight: 700; border-radius: 999px; padding: 3px 8px; background: rgba(255, 255, 255, .22); color: #fff; }
+.side-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--axis); margin-left: auto; flex: none; }
+.side-it.on .side-ic { background: var(--green); color: #fff; }
+.side-it.on .side-dot { background: var(--green); animation: side-late 1.8s ease-in-out infinite; }
+@keyframes side-late { 50% { transform: scale(1.6); opacity: .6; } }
+.side-tip { position: fixed; margin-left: 66px; background: var(--text); color: var(--card); font-size: .75rem; font-weight: 600; border-radius: 9px; padding: 6px 10px; white-space: nowrap; opacity: 0; pointer-events: none; transform: translateX(-6px); transition: all .2s; z-index: 200; display: none; }
+.sidebar.rail .side-it:hover .side-tip, .sidebar.rail .side-it:focus-visible .side-tip { display: block; opacity: 1; transform: none; }
+.side-tema { display: flex; background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 3px; gap: 2px; }
+.sidebar.rail .side-tema { flex-direction: column; }
+.side-tema button { flex: 1; border: 0; background: transparent; border-radius: 9px; height: 34px; display: grid; place-items: center; color: var(--muted); cursor: pointer; transition: all .25s; font-size: 1rem; }
+.side-tema button.on { background: var(--card); color: var(--blue); box-shadow: var(--shadow); }
+.side-out { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } .side-ia .side-ic::after, .side-it.on .side-dot { animation: none; } }
