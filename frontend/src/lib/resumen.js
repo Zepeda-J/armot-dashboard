@@ -12,7 +12,7 @@ export const ORDEN_ESTATUS = ["Vigente", "Por vencer", "Vencido", "Sin fecha"];
 
 export const DIMENSIONES = { Dependencia: "dependencia", Estado: "estado", Empresa: "empresa", Gerencia: "gerencia" };
 export const METRICAS = { "Monto máx. c/IVA": "monto_max_con_iva", Unidades: "unidades", "Operarios máx.": "operarios_max" };
-export const VISTAS = ["Composición", "Vigencia", "Dispersión", "Detalle"];
+export const VISTAS = ["Composición", "Vigencia", "Contratos", "Dispersión", "Detalle"];
 
 export const esMonto = (nombre) => nombre.startsWith("Monto");
 const VACIOS = ["", "nan", "none", "<na>", "null", "undefined"];

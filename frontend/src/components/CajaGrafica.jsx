@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { revelarAlEntrar, transicionVista } from "../lib/movimiento";
 
 const ICONO = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true };
 
@@ -52,10 +53,17 @@ const slug = (t) => String(t || "grafica").normalize("NFD").replace(/[̀-ͯ]/g, 
  * - png: false cuando el contenido no es un SVG de recharts (tablas, Gantt).
  * - acciones: botones extra (nodos .modebar-btn).
  */
-export default function CajaGrafica({ titulo, subtitulo, onReiniciar, png = true, acciones, className = "", children }) {
+export default function CajaGrafica({ titulo, subtitulo, onReiniciar, png = true, acciones, className = "", clave, children }) {
   const cuerpo = useRef(null);
+  const tarjeta = useRef(null);
+  const primera = useRef(true);
+  useEffect(() => revelarAlEntrar(tarjeta.current), []);
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return; }
+    transicionVista(cuerpo.current);
+  }, [clave]);
   return (
-    <section className={`cg ${className}`}>
+    <section ref={tarjeta} className={`cg ${className}`}>
       <header className="cg-head">
         <div style={{ minWidth: 0 }}>
           {titulo && <h3 className="cg-tit">{titulo}</h3>}
