@@ -2,7 +2,7 @@ const CLAVE = "armot_tema";
 
 export function temaInicial() {
   const guardado = localStorage.getItem(CLAVE);
-  if (guardado === "light" || guardado === "dark") return guardado;
+  if (["light", "dark", "cinetico"].includes(guardado)) return guardado;
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 

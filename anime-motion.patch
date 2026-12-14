@@ -1,0 +1,342 @@
+From e921b085b6f7c2ab083cb0e4a5ccbb5a7901ee52 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 17:18:13 -0600
+Subject: [PATCH] =?UTF-8?q?Movimiento=20con=20anime.js:=20KPIs=20con=20con?=
+ =?UTF-8?q?teo,=20entrada=20escalonada,=20transici=C3=B3n=20de=20vistas,?=
+ =?UTF-8?q?=20cuadr=C3=ADcula=20de=20contratos?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01McLeHnrazhY1vftr3rx5PT
+---
+ frontend/package.json                         |   1 +
+ frontend/src/components/CajaGrafica.jsx       |  14 ++-
+ frontend/src/components/Kpis.jsx              |  20 +++-
+ .../src/components/charts/GridContratos.jsx   |  43 +++++++
+ frontend/src/lib/movimiento.js                | 113 ++++++++++++++++++
+ frontend/src/lib/resumen.js                   |   2 +-
+ frontend/src/styles-extra.css                 |   9 +-
+ frontend/src/tabs/ResumenGlobal.jsx           |   3 +
+ 8 files changed, 198 insertions(+), 7 deletions(-)
+ create mode 100644 frontend/src/components/charts/GridContratos.jsx
+ create mode 100644 frontend/src/lib/movimiento.js
+
+diff --git a/frontend/package.json b/frontend/package.json
+index 6db0218..6014e87 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -9,6 +9,7 @@
+     "preview": "vite preview"
+   },
+   "dependencies": {
++    "animejs": "^4.0.0",
+     "react": "^18.3.1",
+     "react-dom": "^18.3.1",
+     "recharts": "^2.12.7"
+diff --git a/frontend/src/components/CajaGrafica.jsx b/frontend/src/components/CajaGrafica.jsx
+index a28bd18..7703988 100644
+--- a/frontend/src/components/CajaGrafica.jsx
++++ b/frontend/src/components/CajaGrafica.jsx
+@@ -1,4 +1,5 @@
+-import { useRef } from "react";
++import { useEffect, useRef } from "react";
++import { revelarAlEntrar, transicionVista } from "../lib/movimiento";
+ 
+ const ICONO = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true };
+ 
+@@ -52,10 +53,17 @@ const slug = (t) => String(t || "grafica").normalize("NFD").replace(/[̀-ͯ]/g,
+  * - png: false cuando el contenido no es un SVG de recharts (tablas, Gantt).
+  * - acciones: botones extra (nodos .modebar-btn).
+  */
+-export default function CajaGrafica({ titulo, subtitulo, onReiniciar, png = true, acciones, className = "", children }) {
++export default function CajaGrafica({ titulo, subtitulo, onReiniciar, png = true, acciones, className = "", clave, children }) {
+   const cuerpo = useRef(null);
++  const tarjeta = useRef(null);
++  const primera = useRef(true);
++  useEffect(() => revelarAlEntrar(tarjeta.current), []);
++  useEffect(() => {
++    if (primera.current) { primera.current = false; return; }
++    transicionVista(cuerpo.current);
++  }, [clave]);
+   return (
+-    <section className={`cg ${className}`}>
++    <section ref={tarjeta} className={`cg ${className}`}>
+       <header className="cg-head">
+         <div style={{ minWidth: 0 }}>
+           {titulo && <h3 className="cg-tit">{titulo}</h3>}
+diff --git a/frontend/src/components/Kpis.jsx b/frontend/src/components/Kpis.jsx
+index b957cd1..5f8192e 100644
+--- a/frontend/src/components/Kpis.jsx
++++ b/frontend/src/components/Kpis.jsx
+@@ -1,15 +1,31 @@
+ /** Tarjetas KPI estilo "indicador". items: { etiqueta, color, valor, detalle, porcentaje (0-100 | null), titulo }
+  *  (el campo `icono` se conserva por compatibilidad pero ya no se dibuja: el color de la serie hace de marca). */
++import { useEffect, useRef } from "react";
++import { animarNumeroTexto, entradaEscalonada } from "../lib/movimiento";
++
++function Valor({ texto }) {
++  const ref = useRef(null);
++  const previo = useRef(0);
++  useEffect(() => {
++    animarNumeroTexto(ref.current, String(texto), previo.current);
++    const m = String(texto).match(/-?\d[\d,]*(?:\.\d+)?/g);
++    previo.current = m && m.length === 1 ? parseFloat(m[0].replace(/,/g, "")) : 0;
++  }, [texto]);
++  return <div className="kpi-val" ref={ref}>{texto}</div>;
++}
++
+ export default function Kpis({ items }) {
++  const raiz = useRef(null);
++  useEffect(() => { entradaEscalonada(raiz.current?.querySelectorAll(".kpi"), { paso: 80 }); }, []);
+   return (
+-    <div className="kpis" style={{ "--cols": items.length > 4 ? Math.min(items.length, 6) : items.length }}>
++    <div className="kpis" ref={raiz} style={{ "--cols": items.length > 4 ? Math.min(items.length, 6) : items.length }}>
+       {items.map((k, i) => (
+         <div className="kpi" key={k.etiqueta} style={{ "--ac": k.color, "--i": i }} title={k.titulo}>
+           <div className="kpi-top">
+             <i className="kpi-dot" aria-hidden="true" />
+             <span className="kpi-lbl">{k.etiqueta}</span>
+           </div>
+-          <div className="kpi-val">{k.valor}</div>
++          <Valor texto={k.valor} />
+           <div className="kpi-sub">{k.detalle}</div>
+           {k.porcentaje != null && (
+             <div className="kpi-bar" role="img" aria-label={`${Math.round(Math.max(0, Math.min(100, k.porcentaje)))} %`}>
+diff --git a/frontend/src/components/charts/GridContratos.jsx b/frontend/src/components/charts/GridContratos.jsx
+new file mode 100644
+index 0000000..9b1eed2
+--- /dev/null
++++ b/frontend/src/components/charts/GridContratos.jsx
+@@ -0,0 +1,43 @@
++import { useEffect, useRef } from "react";
++import { COLOR_ESTATUS, ORDEN_ESTATUS } from "../../lib/resumen";
++import { ondaCuadricula, pulsoAleatorio, sacudir, resorte, reducirMovimiento } from "../../lib/movimiento";
++
++/** Cada cuadro es un contrato, coloreado por vigencia. datos = vigenciaDatos(...).filas */
++export default function GridContratos({ datos, foco, onSelect, columnas = 24 }) {
++  const raiz = useRef(null);
++  const filas = [...datos.filas].sort((a, b) => ORDEN_ESTATUS.indexOf(a.estatus) - ORDEN_ESTATUS.indexOf(b.estatus));
++
++  useEffect(() => {
++    const celdas = raiz.current?.querySelectorAll(".gc-celda");
++    if (!celdas?.length) return undefined;
++    ondaCuadricula(celdas, columnas);
++    const porVencer = raiz.current.querySelectorAll('.gc-celda[data-e="Por vencer"]');
++    const vencidos = raiz.current.querySelectorAll('.gc-celda[data-e="Vencido"]');
++    const t = setTimeout(() => { pulsoAleatorio(porVencer); vencidos.forEach((v, i) => i < 6 && sacudir(v)); }, 1200);
++    return () => clearTimeout(t);
++  }, [datos, columnas]);
++
++  if (!filas.length) return <div className="aviso">No hay fechas válidas para mostrar los contratos.</div>;
++  const presentes = ORDEN_ESTATUS.filter((e) => filas.some((f) => f.estatus === e));
++  return (
++    <div>
++      <div className="legend">
++        {presentes.map((e) => <span key={e}><i style={{ background: COLOR_ESTATUS[e] }} />{e} · {filas.filter((f) => f.estatus === e).length}</span>)}
++      </div>
++      <div ref={raiz} className="gc" style={{ "--cols": columnas }} role="list" aria-label="Contratos por vigencia">
++        {filas.map((f, i) => (
++          <button
++            key={i} type="button" role="listitem" data-e={f.estatus}
++            className={`gc-celda${foco && foco !== "Todos" && f.nombre !== foco ? " gc-tenue" : ""}`}
++            style={{ background: COLOR_ESTATUS[f.estatus] }}
++            title={`${f.nombre} · ${f.contrato || "s/n"} · ${f.estatus}`}
++            aria-label={`${f.nombre}, ${f.estatus}`}
++            onClick={() => onSelect?.(f.nombre)}
++            onMouseEnter={(e) => !reducirMovimiento() && resorte(e.currentTarget, 1.7)}
++            onMouseLeave={(e) => !reducirMovimiento() && resorte(e.currentTarget, 1)}
++          />
++        ))}
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/lib/movimiento.js b/frontend/src/lib/movimiento.js
+new file mode 100644
+index 0000000..8b1d534
+--- /dev/null
++++ b/frontend/src/lib/movimiento.js
+@@ -0,0 +1,113 @@
++// Capa de movimiento (anime.js v4). Todo es opcional: si anime.js falla o el usuario
++// prefiere menos movimiento, las funciones no hacen nada y la interfaz queda estática.
++import { animate, stagger, createSpring } from "animejs";
++
++export const reducirMovimiento = () =>
++  typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
++
++/** Ejecuta fn sin dejar que un error de animación rompa la pantalla. */
++export function seguro(fn) {
++  if (reducirMovimiento()) return null;
++  try { return fn(); } catch { return null; }
++}
++
++/** Easing irregular determinista (avanza a tirones, como en animejs.com). */
++export const facilIrregular = (t) => {
++  if (t <= 0) return 0;
++  if (t >= 1) return 1;
++  const ruido = Math.sin(t * 38) * 0.04 + Math.sin(t * 91 + 1.3) * 0.02;
++  return Math.min(1, Math.max(0, 1 - Math.pow(1 - t, 3) + ruido * (1 - t)));
++};
++
++/** Entrada escalonada de una lista de elementos. */
++export function entradaEscalonada(elementos, { paso = 70, desde = "first" } = {}) {
++  const lista = Array.from(elementos || []);
++  if (!lista.length) return;
++  seguro(() => animate(lista, {
++    opacity: [0, 1], translateY: [18, 0], duration: 650, ease: "outExpo",
++    delay: stagger(paso, { from: desde }),
++  }));
++}
++
++/** Aparece al entrar en pantalla (IntersectionObserver). Devuelve función de limpieza. */
++export function revelarAlEntrar(el) {
++  if (!el || reducirMovimiento() || typeof IntersectionObserver === "undefined") return () => {};
++  el.style.opacity = "0";
++  const obs = new IntersectionObserver((entradas) => {
++    if (!entradas.some((e) => e.isIntersecting)) return;
++    obs.disconnect();
++    const ok = seguro(() => animate(el, { opacity: [0, 1], translateY: [24, 0], duration: 700, ease: "outExpo" }));
++    if (!ok) el.style.opacity = "";
++  }, { threshold: 0.1 });
++  obs.observe(el);
++  return () => { obs.disconnect(); el.style.opacity = ""; };
++}
++
++/** Transición del cuerpo de una gráfica al cambiar de vista. */
++export function transicionVista(el) {
++  if (!el) return;
++  seguro(() => animate(el, { opacity: [0, 1], translateY: [10, 0], duration: 450, ease: "outExpo" }));
++}
++
++const NUM = /-?\d[\d,]*(?:\.\d+)?/g;
++
++/** Cuenta de un número a otro dentro de un texto ya formateado ("$4.5 M", "75", "100.0%"). */
++export function animarNumeroTexto(el, textoFinal, desde = 0) {
++  if (!el) return;
++  el.textContent = textoFinal;
++  const m = String(textoFinal).match(NUM);
++  if (!m || m.length !== 1) return;
++  const crudo = m[0];
++  const final = parseFloat(crudo.replace(/,/g, ""));
++  if (!Number.isFinite(final) || final === desde) return;
++  const dec = (crudo.split(".")[1] || "").length;
++  const agrupa = crudo.includes(",");
++  const idx = textoFinal.indexOf(crudo);
++  const pre = textoFinal.slice(0, idx), pos = textoFinal.slice(idx + crudo.length);
++  const fmt = (v) => {
++    const s = v.toFixed(dec);
++    if (!agrupa) return s;
++    const [e, d] = s.split(".");
++    return e.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : "");
++  };
++  const estado = { v: desde };
++  const a = seguro(() => animate(estado, {
++    v: final, duration: 1100, ease: "outExpo",
++    onUpdate: () => { el.textContent = pre + fmt(estado.v) + pos; },
++    onComplete: () => { el.textContent = textoFinal; },
++  }));
++  if (!a) el.textContent = textoFinal;
++}
++
++/** Ola de entrada sobre una cuadrícula de celdas. */
++export function ondaCuadricula(celdas, columnas) {
++  const lista = Array.from(celdas || []);
++  if (!lista.length) return;
++  const filas = Math.ceil(lista.length / columnas);
++  seguro(() => animate(lista, {
++    opacity: [0, 1], scale: [0.4, 1], duration: 600, ease: "outExpo",
++    delay: stagger(28, { grid: [columnas, filas], from: "first" }),
++  }));
++}
++
++/** Pulso aleatorio continuo (contratos por vencer). */
++export function pulsoAleatorio(celdas) {
++  const lista = Array.from(celdas || []);
++  if (!lista.length) return null;
++  return seguro(() => animate(lista, {
++    scale: [1, 1.35, 1], duration: 1400, ease: "inOutQuad", loop: true,
++    delay: stagger(450, { from: "random" }),
++  }));
++}
++
++/** Sacudida con easing irregular (contratos vencidos / aviso). */
++export function sacudir(el) {
++  if (!el) return;
++  seguro(() => animate(el, { translateX: [0, -4, 4, -3, 3, 0], duration: 600, ease: facilIrregular }));
++}
++
++/** Rebote con resorte al pasar el cursor. */
++export function resorte(el, escala) {
++  if (!el) return;
++  seguro(() => animate(el, { scale: escala, ease: createSpring({ stiffness: 220, damping: 12 }) }));
++}
+diff --git a/frontend/src/lib/resumen.js b/frontend/src/lib/resumen.js
+index 7b53b77..f4b53a3 100644
+--- a/frontend/src/lib/resumen.js
++++ b/frontend/src/lib/resumen.js
+@@ -12,7 +12,7 @@ export const ORDEN_ESTATUS = ["Vigente", "Por vencer", "Vencido", "Sin fecha"];
+ 
+ export const DIMENSIONES = { Dependencia: "dependencia", Estado: "estado", Empresa: "empresa", Gerencia: "gerencia" };
+ export const METRICAS = { "Monto máx. c/IVA": "monto_max_con_iva", Unidades: "unidades", "Operarios máx.": "operarios_max" };
+-export const VISTAS = ["Composición", "Vigencia", "Dispersión", "Detalle"];
++export const VISTAS = ["Composición", "Vigencia", "Contratos", "Dispersión", "Detalle"];
+ 
+ export const esMonto = (nombre) => nombre.startsWith("Monto");
+ const VACIOS = ["", "nan", "none", "<na>", "null", "undefined"];
+diff --git a/frontend/src/styles-extra.css b/frontend/src/styles-extra.css
+index bd88cb8..c69a3c2 100644
+--- a/frontend/src/styles-extra.css
++++ b/frontend/src/styles-extra.css
+@@ -274,7 +274,7 @@
+ /* ==========================================================================
+    Diseño de gráficas (estilo Plotly): tarjeta, barra de herramientas y tooltip
+    ========================================================================== */
+-.cg { position: relative; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 12px; box-shadow: var(--shadow); animation: fade .5s ease both; }
++.cg { position: relative; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 12px; box-shadow: var(--shadow); }
+ .cg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+ .cg-tit { font-size: 0.95rem; font-weight: 700; color: var(--text); }
+ .cg-sub { font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
+@@ -295,3 +295,10 @@
+ 
+ .recharts-wrapper:focus, .recharts-surface:focus { outline: none; }
+ @media (prefers-reduced-motion: reduce) { .cg { animation: none; } }
++
++/* ---- Cuadrícula de contratos (anime.js) ---- */
++.gc { display: grid; grid-template-columns: repeat(var(--cols, 24), minmax(0, 1fr)); gap: 4px; padding: 6px 2px; }
++.gc-celda { aspect-ratio: 1; border: 0; border-radius: 3px; padding: 0; cursor: pointer; transition: opacity .25s; }
++.gc-celda:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
++.gc-tenue { opacity: .25; }
++@media (prefers-reduced-motion: reduce) { .gc-celda { transition: none; } }
+diff --git a/frontend/src/tabs/ResumenGlobal.jsx b/frontend/src/tabs/ResumenGlobal.jsx
+index 4cc168d..8a31cff 100644
+--- a/frontend/src/tabs/ResumenGlobal.jsx
++++ b/frontend/src/tabs/ResumenGlobal.jsx
+@@ -13,6 +13,7 @@ import Pareto from "../components/charts/Pareto";
+ import Distribucion from "../components/charts/Distribucion";
+ import Vencimientos from "../components/charts/Vencimientos";
+ import ImportarServicios from "../components/ImportarServicios";
++import GridContratos from "../components/charts/GridContratos";
+ import CajaGrafica from "../components/CajaGrafica";
+ import {
+   DIMENSIONES, METRICAS, VISTAS, COLOR_ESTATUS, ORDEN_ESTATUS, PERIODO_FISCAL_INICIAL,
+@@ -171,6 +172,7 @@ export default function ResumenGlobal({ esAdmin }) {
+   function renderVista(grande, alto) {
+     if (vista === "Composición") return <Composicion datos={composicion(dfFoco, dimKey, metKey, met)} metNombre={met} alto={alto} />;
+     if (vista === "Vigencia") return <Vigencia datos={vigenciaDatos(dfFoco, grande)} grande={grande} />;
++    if (vista === "Contratos") return <GridContratos datos={vigenciaDatos(dfFoco, grande)} foco={foco} onSelect={alternarFoco} columnas={grande ? 36 : 24} />;
+     if (vista === "Dispersión") return <Dispersion datos={dispersion(dfFoco)} alto={alto} grande={grande} />;
+     return <Detalle datos={detalle(dfFoco, dim)} alto={alto} />;
+   }
+@@ -303,6 +305,7 @@ export default function ResumenGlobal({ esAdmin }) {
+                 </CajaGrafica>
+                 <CajaGrafica
+                   titulo={`Vista · ${vista.toLowerCase()}`}
++                  clave={vista}
+                   png={vista === "Composición" || vista === "Dispersión"}
+                   onReiniciar={foco !== "Todos" ? () => setFoco("Todos") : null}
+                 >
+-- 
+2.43.0
+

@@ -42,7 +42,11 @@ export default function App() {
   }
 
   function alternarTema() {
-    fijarTema(tema === "dark" ? "light" : "dark");
+    fijarTema(tema === "light" ? "dark" : "light");
+  }
+
+  function alternarCinetico() {
+    fijarTema(tema === "cinetico" ? "light" : "cinetico");
   }
 
   function salir() {
@@ -60,7 +64,8 @@ export default function App() {
         </div>
         {puedeVerTodo && <AIAssistant />}
         <div className="side-actions">
-          <button className="btn btn-block" onClick={alternarTema}>{tema === "dark" ? "☀️ Tema claro" : "🌙 Tema oscuro"}</button>
+          <button className="btn btn-block" onClick={alternarTema}>{tema === "light" ? "🌙 Tema oscuro" : "☀️ Tema claro"}</button>
+          <button className="btn btn-block" onClick={alternarCinetico} aria-pressed={tema === "cinetico"}>{tema === "cinetico" ? "⚡ Salir del tema cinético" : "⚡ Tema cinético"}</button>
           <button className="btn btn-block" onClick={salir}>🚪 Cerrar sesión</button>
         </div>
       </aside>

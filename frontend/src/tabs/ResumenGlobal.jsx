@@ -172,7 +172,7 @@ export default function ResumenGlobal({ esAdmin }) {
   function renderVista(grande, alto) {
     if (vista === "Composición") return <Composicion datos={composicion(dfFoco, dimKey, metKey, met)} metNombre={met} alto={alto} />;
     if (vista === "Vigencia") return <Vigencia datos={vigenciaDatos(dfFoco, grande)} grande={grande} />;
-    if (vista === "Contratos") return <GridContratos datos={vigenciaDatos(dfFoco, grande)} foco={foco} onSelect={alternarFoco} columnas={grande ? 36 : 24} />;
+    if (vista === "Contratos") return <GridContratos datos={vigenciaDatos(dfFoco, true)} foco={foco} onSelect={alternarFoco} columnas={grande ? 36 : 24} />;
     if (vista === "Dispersión") return <Dispersion datos={dispersion(dfFoco)} alto={alto} grande={grande} />;
     return <Detalle datos={detalle(dfFoco, dim)} alto={alto} />;
   }
