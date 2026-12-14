@@ -39,8 +39,11 @@
 .badge-inactivo { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
 .badge-pendiente { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
 :root[data-theme="dark"] .badge-activo { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+:root[data-theme="cinetico"] .badge-activo { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
 :root[data-theme="dark"] .badge-inactivo { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+:root[data-theme="cinetico"] .badge-inactivo { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
 :root[data-theme="dark"] .badge-pendiente { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+:root[data-theme="cinetico"] .badge-pendiente { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
 
 /* ---------- Asistente de IA: ventana emergente con respuestas y gráficas ---------- */
 .ia-modal { width: min(94vw, 980px); height: min(90vh, 880px); max-height: none; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
@@ -302,3 +305,13 @@
 .gc-celda:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .gc-tenue { opacity: .25; }
 @media (prefers-reduced-motion: reduce) { .gc-celda { transition: none; } }
+
+/* ---- Tema cinético: tinta + lima (inspirado en animejs.com) ---- */
+:root[data-theme="cinetico"] .btn-primary { color: #0b0c0e; font-weight: 700; }
+:root[data-theme="cinetico"] .ia-burbuja.user { color: #0b0c0e; }
+:root[data-theme="cinetico"] .kpi { border-color: #23262d; background: linear-gradient(160deg, #15171c, #101216); }
+:root[data-theme="cinetico"] .kpi:hover { border-color: var(--btn); box-shadow: 0 0 0 1px var(--btn), 0 8px 24px rgba(212, 245, 74, 0.12); }
+:root[data-theme="cinetico"] .kpi-val { color: var(--btn); }
+:root[data-theme="cinetico"] .cg-tit, :root[data-theme="cinetico"] .sub-tit { letter-spacing: .01em; }
+:root[data-theme="cinetico"] .cg:hover { border-color: rgba(212, 245, 74, 0.35); }
+:root[data-theme="cinetico"] .gc-celda:hover { box-shadow: 0 0 10px rgba(212, 245, 74, 0.5); }
