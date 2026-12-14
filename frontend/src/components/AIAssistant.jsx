@@ -64,7 +64,7 @@ export default function AIAssistant() {
   return (
     <div className="ai">
       <h3>🤖 Asistente de IA Armot</h3>
-      <p style={{ fontSize: "0.78rem", color: "var(--muted)" }}>Pregúntame sobre contratos, coordinadores, administración, facturación o acuerdos. Las respuestas y gráficas se abren en una ventana.</p>
+      <p style={{ fontSize: "0.78rem", color: "var(--muted)" }}>Pregúntame sobre contratos, coordinadores, administración, facturación o acuerdos. Las respuestas y gráficas se abren en un panel lateral.</p>
       <form className="ai-form" onSubmit={desdeBarra}>
         <input className="input" value={pregunta} onChange={(e) => setPregunta(e.target.value)} placeholder="¿Qué deseas saber de los datos?" maxLength={1000} />
         <button className="btn btn-primary" type="submit" disabled={pensando || !pregunta.trim()}>➤</button>
