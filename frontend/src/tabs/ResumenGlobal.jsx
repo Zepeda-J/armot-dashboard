@@ -13,6 +13,7 @@ import Pareto from "../components/charts/Pareto";
 import Distribucion from "../components/charts/Distribucion";
 import Vencimientos from "../components/charts/Vencimientos";
 import ImportarServicios from "../components/ImportarServicios";
+import GridContratos from "../components/charts/GridContratos";
 import CajaGrafica from "../components/CajaGrafica";
 import {
   DIMENSIONES, METRICAS, VISTAS, COLOR_ESTATUS, ORDEN_ESTATUS, PERIODO_FISCAL_INICIAL,
@@ -171,6 +172,7 @@ export default function ResumenGlobal({ esAdmin }) {
   function renderVista(grande, alto) {
     if (vista === "Composición") return <Composicion datos={composicion(dfFoco, dimKey, metKey, met)} metNombre={met} alto={alto} />;
     if (vista === "Vigencia") return <Vigencia datos={vigenciaDatos(dfFoco, grande)} grande={grande} />;
+    if (vista === "Contratos") return <GridContratos datos={vigenciaDatos(dfFoco, grande)} foco={foco} onSelect={alternarFoco} columnas={grande ? 36 : 24} />;
     if (vista === "Dispersión") return <Dispersion datos={dispersion(dfFoco)} alto={alto} grande={grande} />;
     return <Detalle datos={detalle(dfFoco, dim)} alto={alto} />;
   }
@@ -303,6 +305,7 @@ export default function ResumenGlobal({ esAdmin }) {
                 </CajaGrafica>
                 <CajaGrafica
                   titulo={`Vista · ${vista.toLowerCase()}`}
+                  clave={vista}
                   png={vista === "Composición" || vista === "Dispersión"}
                   onReiniciar={foco !== "Todos" ? () => setFoco("Todos") : null}
                 >

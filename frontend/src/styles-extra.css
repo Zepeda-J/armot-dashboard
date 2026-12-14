@@ -274,7 +274,7 @@
 /* ==========================================================================
    Diseño de gráficas (estilo Plotly): tarjeta, barra de herramientas y tooltip
    ========================================================================== */
-.cg { position: relative; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 12px; box-shadow: var(--shadow); animation: fade .5s ease both; }
+.cg { position: relative; min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 12px; box-shadow: var(--shadow); }
 .cg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
 .cg-tit { font-size: 0.95rem; font-weight: 700; color: var(--text); }
 .cg-sub { font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
@@ -295,3 +295,10 @@
 
 .recharts-wrapper:focus, .recharts-surface:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) { .cg { animation: none; } }
+
+/* ---- Cuadrícula de contratos (anime.js) ---- */
+.gc { display: grid; grid-template-columns: repeat(var(--cols, 24), minmax(0, 1fr)); gap: 4px; padding: 6px 2px; }
+.gc-celda { aspect-ratio: 1; border: 0; border-radius: 3px; padding: 0; cursor: pointer; transition: opacity .25s; }
+.gc-celda:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.gc-tenue { opacity: .25; }
+@media (prefers-reduced-motion: reduce) { .gc-celda { transition: none; } }
