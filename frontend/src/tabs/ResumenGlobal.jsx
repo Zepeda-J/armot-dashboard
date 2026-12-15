@@ -75,6 +75,7 @@ export default function ResumenGlobal({ esAdmin }) {
   const [fuente, setFuente] = useState("Supabase");
   const [origen, setOrigen] = useState("");
   const [aviso, setAviso] = useState("");
+  const [avisoFuente, setAvisoFuente] = useState("");
 
   const cargar = useCallback(() => {
     setCargando(true);
@@ -84,6 +85,7 @@ export default function ResumenGlobal({ esAdmin }) {
         setRows(d.filas);
         if (d.fuente) setFuente(d.fuente);
         setOrigen(d.origen || "");
+        setAvisoFuente(d.aviso || "");
         setHora(new Date().toLocaleTimeString("es-MX", { hour12: false }));
       })
       .catch((e) => setError(e.message))
@@ -191,6 +193,7 @@ export default function ResumenGlobal({ esAdmin }) {
         pills={[`🗓️ ${hoyTxt}`, <><span className="dot" />Live · filtros en tiempo real</>]}
       />
       {error && <div className="aviso" style={{ color: "var(--red)" }}>{error}</div>}
+      {avisoFuente && <div className="aviso" role="alert" style={{ color: "var(--amber)" }}>⚠️ {avisoFuente}</div>}
       {aviso && <div className="nota" onClick={() => setAviso("")}>{aviso}</div>}
       {!cargando && !error && rows.length === 0 && (
         <div className="aviso">La tabla <b>{origen === "universal_contratos" ? "universal_contratos" : "servicios"}</b> de Supabase está vacía.{esAdmin && origen === "servicios" ? " Usa «Cargar Excel/CSV a Supabase» en el panel de filtros para subir tu información." : " Carga la información en Supabase y pulsa «Actualizar datos»."}</div>

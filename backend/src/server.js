@@ -35,6 +35,8 @@ app.use("/api/organigrama", organigramaRoutes);
 // Manejo genérico de errores no capturados en las rutas.
 app.use((err, req, res, next) => {
   console.error(err);
+  // Los errores con status propio (p. ej. 503 de la fuente de datos) traen un mensaje útil para quien administra.
+  if (err.status === 503) return res.status(503).json({ error: err.message });
   res.status(500).json({ error: "Error interno del servidor." });
 });
 
