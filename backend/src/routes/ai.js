@@ -28,7 +28,7 @@ Reglas para "graficas":
 - NO escribas los valores de la gráfica: el sistema los calcula con datos reales a partir de tu especificación. Cada gráfica es:
   {"tipo": "barras" | "barras_horizontales" | "linea" | "pastel",
    "titulo": "título corto",
-   "dimension": "dependencia" | "estado" | "empresa" | "estatus" | "ejercicio_fiscal",
+   "dimension": "dependencia" | "estado" | "empresa" | "gerencia" | "estatus" | "ejercicio_fiscal",
    "metrica": "monto_max_con_iva" | "monto_min_con_iva" | "monto_max_sin_iva" | "monto_min_sin_iva" | "unidades" | "operarios_min" | "operarios_max" | "contratos",
    "agregacion": "suma" | "promedio" | "maximo",
    "filtros": {"estado": ["México"]},   // opcional; solo dimensiones de la lista y valores EXACTOS de VALORES DISPONIBLES
@@ -67,8 +67,8 @@ ${FORMATO_SALIDA}
 - Número de Dependencias Únicas: ${unicos("dependencia")}
 - Contratos únicos: ${unicos("no_contrato")}
 - Total de Unidades: ${sumar("unidades")}
-- Elementos Mínimos de Seguridad: ${sumar("operarios_min")}
-- Elementos Máximos de Seguridad: ${sumar("operarios_max")}
+- Operarios mínimos: ${sumar("operarios_min")}
+- Operarios máximos: ${sumar("operarios_max")}
 - Monto Mínimo con IVA Global: ${dinero(sumar("monto_min_con_iva"))}
 - Monto Máximo con IVA Global: ${dinero(sumar("monto_max_con_iva"))}
 
@@ -82,6 +82,8 @@ POR ESTADO:
 ${resumenPorDimension(filas, "estado")}
 POR EMPRESA:
 ${resumenPorDimension(filas, "empresa")}
+POR GERENCIA:
+${resumenPorDimension(filas, "gerencia")}
 POR ESTATUS:
 ${resumenPorDimension(filas, "estatus")}
 
@@ -228,8 +230,18 @@ router.post("/chat", requireAuth, requireRole("admin", "usuario"), async (req, r
     });
   }
 
-  const { filas } = await obtenerFilas();
-  const prompt = await construirContexto(pregunta.trim(), historial, filas);
+  // Express 4 no captura errores de funciones async: sin este try/catch, un fallo de la base de datos
+  // dejaba la petición colgada y, en Node 15+, podía tumbar el proceso del backend.
+  let filas, prompt;
+  try {
+    ({ filas } = await obtenerFilas());
+    prompt = await construirContexto(pregunta.trim(), historial, filas);
+  } catch (e) {
+    console.error("[IA] no se pudo preparar el contexto de datos:", e.message);
+    return res.status(e.status || 500).json({
+      error: e.status === 503 ? e.message : "No se pudieron leer los datos para armar la respuesta. Avisa al administrador.",
+    });
+  }
   let saturado = false;
 
   for (const prov of proveedores) {
