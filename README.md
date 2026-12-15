@@ -106,6 +106,6 @@ Visible para todos los roles; solo `admin` y `usuario` pueden editar (el rol `pe
 
 ## Resumen Global: datos y análisis
 
-- **Fuente de datos:** tabla `public.universal_contratos` de Supabase (`GET /api/servicios`, mapeo en `backend/src/db/fuenteServicios.js`; si esa tabla no existe cae a `servicios`). Ya no depende de Drive ni de un Excel suelto. Para forzar la tabla anterior: variable `FUENTE_RESUMEN=servicios`.
+- **Fuente de datos:** tabla `public.universal_contratos` de Supabase (`GET /api/servicios`, mapeo en `backend/src/db/fuenteServicios.js`). Es la única fuente: ya no hay respaldo en la tabla `servicios`; si no se puede leer, el Resumen muestra el motivo. Ya no depende de Drive ni de un Excel suelto.
 - **Cargar a la tabla `servicios` (solo admin, solo si se usa esa fuente):** botón "⬆️ Cargar Excel/CSV a Supabase" en el panel de filtros. Acepta `.xlsx` o `.csv`, reconoce los encabezados por nombre, calcula montos con/sin IVA si falta uno y permite "Reemplazar todo" (en una transacción) o "Agregar". Backend: `POST /api/servicios/importar`.
 - **Análisis estadístico:** media, mediana, desviación estándar, percentil 90, índice HHI y regla 80/20, más gráficas Pareto, Distribución y Calendario de vencimientos. Clic en una barra del ranking o del Pareto enfoca todo el tablero en esa dependencia/estado/empresa.

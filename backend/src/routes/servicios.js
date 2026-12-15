@@ -10,8 +10,8 @@ const router = express.Router();
 // en tiempo real al mover cualquier control (igual que el tablero de Streamlit).
 router.get("/", requireAuth, requireRole("admin", "usuario"), requireDb, async (req, res, next) => {
   try {
-    const { filas, origen, fuente } = await obtenerFilas();
-    res.json({ filas, origen, fuente, actualizado: new Date().toISOString() });
+    const { filas, origen, fuente, aviso } = await obtenerFilas();
+    res.json({ filas, origen, fuente, aviso, actualizado: new Date().toISOString() });
   } catch (e) { next(e); }
 });
 
