@@ -25,6 +25,9 @@ export default function Login({ onLogin }) {
 
   useEffect(() => () => { montado.current = false; }, []);
 
+  // Despierta el backend en cuanto se abre la pantalla de login.
+  useEffect(() => { api.despertar(); }, []);
+
   // Si el servidor tarda (Render puede estar dormido), se avisa en vez de dejar al usuario esperando a ciegas.
   useEffect(() => {
     if (fase !== "load") { setLento(false); return undefined; }
@@ -37,16 +40,27 @@ export default function Login({ onLogin }) {
     if (fase === "load" || fase === "ok") return;
     setError("");
     setFase("load");
-    try {
-      const d = await api.login(usuario.trim(), password);
-      guardarSesion(d.token, d.usuario, d.rol);
-      setFase("ok");
-      await new Promise((r) => setTimeout(r, 650)); // deja ver la palomita
-      onLogin({ usuario: d.usuario, rol: d.rol });
-    } catch (err) {
-      if (!montado.current) return;
-      setError(err.message === "Failed to fetch" ? "No se pudo conectar con el servidor. Si estaba dormido, espera un minuto e inténtalo de nuevo." : err.message || "No se pudo iniciar sesión.");
-      setFase("err");
+    const INTENTOS = 4;
+    for (let i = 1; i <= INTENTOS; i++) {
+      try {
+        const d = await api.login(usuario.trim(), password);
+        guardarSesion(d.token, d.usuario, d.rol);
+        setFase("ok");
+        await new Promise((r) => setTimeout(r, 650)); // deja ver la palomita
+        onLogin({ usuario: d.usuario, rol: d.rol });
+        return;
+      } catch (err) {
+        if (!montado.current) return;
+        const sinConexion = err.message === "Failed to fetch";
+        if (sinConexion && i < INTENTOS) {
+          await new Promise((r) => setTimeout(r, 10000)); // espera a que Render termine de despertar
+          if (!montado.current) return;
+          continue;
+        }
+        setError(sinConexion ? "No se pudo conectar con el servidor. Inténtalo de nuevo en un momento." : err.message || "No se pudo iniciar sesión.");
+        setFase("err");
+        return;
+      }
     }
   }
 

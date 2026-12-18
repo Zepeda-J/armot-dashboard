@@ -34,6 +34,7 @@ const json = (metodo, cuerpo) => ({ method: metodo, body: JSON.stringify(cuerpo)
 export const api = {
   login: (usuario, password) => solicitud("/auth/login", json("POST", { usuario, password })),
   me: () => solicitud("/auth/me"),
+  despertar: () => fetch(`${API_URL}/health`).then((r) => r.ok).catch(() => false),
   obtenerServicios: () => solicitud("/servicios"),
   importarServicios: (filas, modo) => solicitud("/servicios/importar", json("POST", { filas, modo })),
   preguntarIA: (pregunta, historial = []) => solicitud("/ai/chat", json("POST", { pregunta, historial })),
