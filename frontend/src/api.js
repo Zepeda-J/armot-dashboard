@@ -4,9 +4,26 @@ function obtenerToken() {
   return localStorage.getItem("armot_token");
 }
 
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Reintenta solo ante fallas de red (p. ej. un microcorte del celular). Únicamente en consultas (GET):
+// reintentar un POST/PUT/DELETE podría duplicar o repetir cambios si la primera petición sí llegó al servidor.
+async function pedir(url, opciones) {
+  const esConsulta = !opciones.method || opciones.method.toUpperCase() === "GET";
+  const pausas = esConsulta ? [1500, 3000, 6000] : [];
+  for (let i = 0; ; i++) {
+    try {
+      return await fetch(url, opciones);
+    } catch (err) {
+      if (i >= pausas.length) throw err;
+      await esperar(pausas[i]);
+    }
+  }
+}
+
 async function solicitud(ruta, opciones = {}) {
   const token = obtenerToken();
-  const respuesta = await fetch(`${API_URL}${ruta}`, {
+  const respuesta = await pedir(`${API_URL}${ruta}`, {
     ...opciones,
     headers: {
       "Content-Type": "application/json",
@@ -58,7 +75,7 @@ export const api = {
   eliminarPersona: (ruta, id) => solicitud(`/personal/${ruta}/${encodeURIComponent(id)}`, { method: "DELETE" }),
   async fotoPersona(ruta, id) {
     const token = obtenerToken();
-    const r = await fetch(`${API_URL}/personal/${ruta}/${encodeURIComponent(id)}/foto`, {
+    const r = await pedir(`${API_URL}/personal/${ruta}/${encodeURIComponent(id)}/foto`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!r.ok) return null;
