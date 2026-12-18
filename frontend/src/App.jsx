@@ -30,6 +30,15 @@ const SVG = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke:
 const ICONO_IA = <svg {...SVG}><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" /></svg>;
 const ICONO_MIC = <svg {...SVG}><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>;
 const ICONO_SALIR = <svg {...SVG}><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11" /></svg>;
+const ICONOS_SECCION = {
+  resumen: <svg {...SVG}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
+  contratos: <svg {...SVG}><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6" /></svg>,
+  coordinadores: <svg {...SVG}><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0M16 4a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3 6" /></svg>,
+  administracion: <svg {...SVG}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V4h6v3M3 13h18" /></svg>,
+  facturacion: <svg {...SVG}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>,
+  acuerdos: <svg {...SVG}><path d="M8 12l3 3 5-6M4 4h16v16H4z" /></svg>,
+  organigrama: <svg {...SVG}><rect x="9" y="3" width="6" height="5" rx="1" /><rect x="3" y="16" width="6" height="5" rx="1" /><rect x="15" y="16" width="6" height="5" rx="1" /><path d="M12 8v4M6 16v-4h12v4" /></svg>,
+};
 const PESTANAS_POR_ROL = { personal: ["coordinadores", "administracion", "organigrama"] };
 
 export default function App() {
@@ -39,6 +48,22 @@ export default function App() {
   const [activa, setActiva] = useState(null);
   const [iaAbierta, setIaAbierta] = useState(false);
   const [jarvis, setJarvis] = useState("apagado");
+  const [esMovil, setEsMovil] = useState(() => window.matchMedia("(max-width: 900px)").matches);
+  const [menuMovil, setMenuMovil] = useState(false);
+
+  // En pantallas chicas el menú lateral es un cajón que se abre con ☰ y se cierra solo al elegir algo.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 900px)");
+    const cambio = () => { setEsMovil(mq.matches); setMenuMovil(false); };
+    mq.addEventListener("change", cambio);
+    return () => mq.removeEventListener("change", cambio);
+  }, []);
+  useEffect(() => {
+    if (!menuMovil) return undefined;
+    const tecla = (e) => e.key === "Escape" && setMenuMovil(false);
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [menuMovil]);
 
   // Estado de la IA y de Jarvis para marcar sus entradas del menú.
   useEffect(() => {
@@ -61,6 +86,10 @@ export default function App() {
     setTema(valor);
   }
 
+  const alternarMenu = () => (esMovil ? setMenuMovil((v) => !v) : setLateral((v) => !v));
+  const ir = (id) => { setActiva(id); setMenuMovil(false); };
+  const etiquetaActual = visibles.find((t) => t.id === actual)?.etiqueta;
+
   function salir() {
     cerrarSesion();
     setSesion(null);
@@ -68,17 +97,29 @@ export default function App() {
 
   return (
     <div className="app">
-      <aside className={`sidebar ${lateral ? "" : "rail"}`} aria-label="Menú lateral">
+      {esMovil && menuMovil && <div className="side-fondo" onClick={() => setMenuMovil(false)} aria-hidden="true" />}
+      <aside className={`sidebar ${esMovil ? (menuMovil ? "abierto" : "") : (lateral ? "" : "rail")}`} aria-label="Menú lateral" aria-hidden={esMovil && !menuMovil ? true : undefined}>
         <div className="brand"><span className="brand-logo">📊</span><span className="side-txt">Armot · Dashboard</span></div>
         <div className="user-box" title={`${sesion.usuario} · ${sesion.rol?.toUpperCase()}`}>
           <span className="user-av" aria-hidden="true">{(sesion.usuario || "?").slice(0, 1).toUpperCase()}</span>
           <span className="side-txt"><b>{sesion.usuario}</b><small>{sesion.rol === "admin" ? "Administrador" : sesion.rol === "personal" ? "Personal" : "Usuario"}</small></span>
         </div>
 
+        <div className="side-sec"><span className="side-txt">Secciones</span></div>
+        <nav className="side-menu side-nav" aria-label="Secciones">
+          {visibles.map((t) => (
+            <button key={t.id} type="button" className={`side-it side-sec-it${actual === t.id ? " activa" : ""}`} aria-current={actual === t.id ? "page" : undefined} title={t.etiqueta} onClick={() => ir(t.id)}>
+              <span className="side-ic">{ICONOS_SECCION[t.id]}</span>
+              <span className="side-txt">{t.etiqueta}</span>
+              <span className="side-tip">{t.etiqueta}</span>
+            </button>
+          ))}
+        </nav>
+
         <div className="side-sec"><span className="side-txt">Asistentes</span></div>
         <nav className="side-menu" aria-label="Asistentes">
           {puedeVerTodo && (
-            <button type="button" className="side-it side-ia" title="Asistente de IA" aria-pressed={iaAbierta} onClick={() => window.dispatchEvent(new CustomEvent("armot:ia", { detail: { accion: "alternar" } }))}>
+            <button type="button" className="side-it side-ia" title="Asistente de IA" aria-pressed={iaAbierta} onClick={() => { setMenuMovil(false); window.dispatchEvent(new CustomEvent("armot:ia", { detail: { accion: "alternar" } })); }}>
               <span className="side-ic">{ICONO_IA}</span>
               <span className="side-txt">Asistente de IA</span>
               <span className="side-badge side-txt">Nuevo</span>
@@ -111,18 +152,10 @@ export default function App() {
 
       <main className="main">
         <div className="topbar">
-          <button className="btn btn-icon" onClick={() => setLateral((v) => !v)} aria-label="Mostrar u ocultar panel lateral">☰</button>
-          <h1 className="app-title">Corporativo de Limpieza</h1>
+          <button className="btn btn-icon" onClick={alternarMenu} aria-label="Mostrar u ocultar el menú" aria-expanded={esMovil ? menuMovil : lateral}>☰</button>
+          <h1 className="app-title">Corporativo de Limpieza<span className="app-sec">{etiquetaActual}</span></h1>
           <span style={{ width: 38 }} />
         </div>
-
-        <nav className="tabs" role="tablist">
-          {visibles.map((t) => (
-            <button key={t.id} role="tab" aria-selected={actual === t.id} className={`tab ${actual === t.id ? "on" : ""}`} onClick={() => setActiva(t.id)}>
-              {t.etiqueta}
-            </button>
-          ))}
-        </nav>
 
         {actual === "resumen" && <ResumenGlobal esAdmin={sesion.rol === "admin"} />}
         {actual === "contratos" && <Contratos />}
@@ -136,10 +169,10 @@ export default function App() {
       <Jarvis
         pestanas={visibles}
         actual={actual}
-        onNavegar={setActiva}
+        onNavegar={ir}
         tema={tema}
         onTema={fijarTema}
-        onLateral={setLateral}
+        onLateral={(v) => (esMovil ? setMenuMovil(!!v) : setLateral(v))}
         onCerrarSesion={salir}
         puedeIA={puedeVerTodo}
       />

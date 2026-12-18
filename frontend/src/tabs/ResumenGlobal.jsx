@@ -14,6 +14,7 @@ import Distribucion from "../components/charts/Distribucion";
 import Vencimientos from "../components/charts/Vencimientos";
 import ImportarServicios from "../components/ImportarServicios";
 import GridContratos from "../components/charts/GridContratos";
+import MapaMexico from "../components/MapaMexico";
 import CajaGrafica from "../components/CajaGrafica";
 import {
   DIMENSIONES, METRICAS, VISTAS, COLOR_ESTATUS, ORDEN_ESTATUS, PERIODO_FISCAL_INICIAL,
@@ -316,6 +317,16 @@ export default function ResumenGlobal({ esAdmin }) {
                   {renderVista(false, 340)}
                 </CajaGrafica>
               </div>
+            </section>
+          )}
+
+          {!sinDatos && (
+            <section className="servicios">
+              <div className="ph">
+                <span className="ph-tit">Mapa de la República</span>
+                <span className="ph-chip">{periodoTxt}</span>
+              </div>
+              <MapaMexico rows={df} onFiltrarEstado={(nombre) => setFiltros((f) => ({ ...f, estado: [nombre] }))} />
             </section>
           )}
 
