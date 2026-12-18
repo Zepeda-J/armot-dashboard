@@ -9,6 +9,7 @@ export default defineConfig({
     // y se pueda instalar en la pantalla de inicio. Las llamadas a la API (Render) NO se guardan en caché.
     VitePWA({
       registerType: "autoUpdate", // al publicar una versión nueva, se actualiza sola
+      injectRegister: false, // el registro se hace en src/main.jsx (con recarga automática al actualizar)
       includeAssets: ["favicon.png", "apple-touch-icon.png"],
       manifest: {
         name: "Dashboard Armot",
