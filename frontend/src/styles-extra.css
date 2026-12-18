@@ -546,7 +546,7 @@
 @keyframes sideFondo { from { opacity: 0; } }
 @media (max-width: 900px) {
   .sidebar { position: fixed; top: 0; left: 0; bottom: 0; height: auto; width: min(300px, 86vw); transform: translateX(-104%); visibility: hidden; transition: transform .35s cubic-bezier(.16, 1, .3, 1), visibility 0s .35s; z-index: 70; box-shadow: none; }
-  .sidebar.abierto { transform: none; visibility: visible; transition: transform .35s cubic-bezier(.16, 1, .3, 1); box-shadow: var(--shadow-lg); }
+  .sidebar.abierto { z-index: 70; transform: none; visibility: visible; transition: transform .35s cubic-bezier(.16, 1, .3, 1); box-shadow: var(--shadow-lg); }
   .main { padding: 10px .8rem 16px; }
   .side-it, .side-tema button { min-height: 44px; }
 }
