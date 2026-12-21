@@ -15,6 +15,7 @@ import Vencimientos from "../components/charts/Vencimientos";
 import ImportarServicios from "../components/ImportarServicios";
 import GridContratos from "../components/charts/GridContratos";
 import MapaMexico from "../components/MapaMexico";
+import RiesgoCrecimiento from "../components/RiesgoCrecimiento";
 import CajaGrafica from "../components/CajaGrafica";
 import {
   DIMENSIONES, METRICAS, VISTAS, COLOR_ESTATUS, ORDEN_ESTATUS, PERIODO_FISCAL_INICIAL,
@@ -327,6 +328,16 @@ export default function ResumenGlobal({ esAdmin }) {
                 <span className="ph-chip">{periodoTxt}</span>
               </div>
               <MapaMexico rows={df} onFiltrarEstado={(nombre) => setFiltros((f) => ({ ...f, estado: [nombre] }))} />
+            </section>
+          )}
+
+          {!sinDatos && (
+            <section className="servicios">
+              <div className="ph">
+                <span className="ph-tit">Riesgo y crecimiento por dependencia</span>
+                <span className="ph-chip">{periodoTxt}</span>
+              </div>
+              <RiesgoCrecimiento rows={df} />
             </section>
           )}
 
