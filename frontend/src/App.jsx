@@ -64,13 +64,6 @@ export default function App() {
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
   }, [menuMovil]);
-  // Con el cajón abierto, la página de atrás no debe desplazarse.
-  useEffect(() => {
-    if (!menuMovil) return undefined;
-    const previo = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previo; };
-  }, [menuMovil]);
 
   // Estado de la IA y de Jarvis para marcar sus entradas del menú.
   useEffect(() => {
