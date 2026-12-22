@@ -4,8 +4,8 @@ import Banner from "../components/Banner";
 import Kpis from "../components/Kpis";
 import Modal from "../components/Modal";
 import {
-  COLORES, actualizar, agregarHijo, buscar, buscarCoincidencias, colorDe, construirOrganigramaInicial, contarPersonas, esGrupo, esHoja,
-  estadisticas, formatoTel, hijosEnLista, iniciales, mover, nombreNodo, normalizar, normalizarDoc, nuevoId, opcionesPadre, padreDe, quitar, waLink,
+  COLORES, actualizar, agregarHijo, agregarNivelSuperior, buscar, buscarCoincidencias, colorDe, construirOrganigramaInicial, contarPersonas, esGrupo, esHoja,
+  estadisticas, formatoTel, hijosEnLista, iniciales, mover, nombreNodo, normalizar, normalizarDoc, nuevoId, opcionesPadre, padreDe, quitar, quitarNivelSuperior, waLink,
 } from "../lib/organigramaOperacional";
 
 const LS = "armot_organigrama_operacional_v1";
@@ -139,8 +139,8 @@ function FormNodo({ raiz, modo, nodo, padreInicial, onGuardar, onCancelar }) {
   const padre = nuevo ? buscar(raiz, padreInicial) : null;
   const esRaiz = !nuevo && nodo.id === raiz.id;
   const [v, setV] = useState(() => nuevo
-    ? { kind: "persona", nombre: "", puesto: "", titulo: "", ubicacion: padre && !esGrupo(padre) ? padre.ubicacion || "" : "", telefono: "", foto: "", color: "", icono: "📁", padreId: padreInicial }
-    : { kind: nodo.kind, nombre: nodo.nombre || "", puesto: nodo.puesto || "", titulo: nodo.titulo || "", ubicacion: nodo.ubicacion || "", telefono: nodo.telefono || "", foto: nodo.foto || "", color: nodo.color || "", icono: nodo.icono || "📁", padreId: padreDe(raiz, nodo.id)?.id || "" });
+    ? { kind: "persona", nombre: "", puesto: "", titulo: "", etiqueta: "", ubicacion: padre && !esGrupo(padre) ? padre.ubicacion || "" : "", telefono: "", foto: "", color: "", icono: "📁", padreId: padreInicial }
+    : { kind: nodo.kind, nombre: nodo.nombre || "", puesto: nodo.puesto || "", titulo: nodo.titulo || "", etiqueta: nodo.etiqueta || "", ubicacion: nodo.ubicacion || "", telefono: nodo.telefono || "", foto: nodo.foto || "", color: nodo.color || "", icono: nodo.icono || "📁", padreId: padreDe(raiz, nodo.id)?.id || "" });
   const [err, setErr] = useState("");
   const set = (k, val) => setV((p) => ({ ...p, [k]: val }));
   const grupo = v.kind === "grupo";
@@ -156,7 +156,7 @@ function FormNodo({ raiz, modo, nodo, padreInicial, onGuardar, onCancelar }) {
 
   function enviar() {
     if (grupo ? !v.titulo.trim() : !v.nombre.trim()) return setErr(grupo ? "Escribe el nombre del grupo." : "Escribe el nombre de la persona.");
-    onGuardar({ ...v, nombre: v.nombre.trim(), titulo: v.titulo.trim(), puesto: v.puesto.trim(), ubicacion: v.ubicacion.trim(), telefono: v.telefono.replace(/\D/g, "") });
+    onGuardar({ ...v, nombre: v.nombre.trim(), titulo: v.titulo.trim(), etiqueta: (v.etiqueta || "").trim(), puesto: v.puesto.trim(), ubicacion: v.ubicacion.trim(), telefono: v.telefono.replace(/\D/g, "") });
   }
 
   return (
@@ -178,6 +178,7 @@ function FormNodo({ raiz, modo, nodo, padreInicial, onGuardar, onCancelar }) {
             <label className="field"><span className="field-label">Nombre completo *</span><input className="input" value={v.nombre} onChange={(e) => set("nombre", e.target.value)} /></label>
             <label className="field"><span className="field-label">Puesto</span><input className="input" value={v.puesto} onChange={(e) => set("puesto", e.target.value)} /></label>
             <label className="field"><span className="field-label">Unidad que dirige (opcional)</span><input className="input" value={v.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Gerencia CDMX" /></label>
+            <label className="field"><span className="field-label">Etiqueta sobre la tarjeta (opcional)</span><input className="input" value={v.etiqueta} onChange={(e) => set("etiqueta", e.target.value)} placeholder="Ej. Dirección General" /></label>
             <label className="field"><span className="field-label">Ubicación</span><input className="input" value={v.ubicacion} onChange={(e) => set("ubicacion", e.target.value)} /></label>
             <label className="field"><span className="field-label">Teléfono (10 dígitos)</span><input className="input" value={v.telefono} onChange={(e) => set("telefono", e.target.value)} inputMode="tel" /></label>
           </>
@@ -213,7 +214,40 @@ function FormNodo({ raiz, modo, nodo, padreInicial, onGuardar, onCancelar }) {
   );
 }
 
-function Ficha({ raiz, nodo, edicion, onEditar, onAgregar, onEliminar }) {
+/** Alta de un nivel por encima de lo que hay hoy (más ramas al mismo nivel que la raíz actual). */
+function FormSuperior({ raiz, onGuardar, onCancelar }) {
+  const [v, setV] = useState({ nombre: "", puesto: "", titulo: "", etiqueta: "", ramas: "" });
+  const [err, setErr] = useState("");
+  const set = (k, val) => setV((p) => ({ ...p, [k]: val }));
+  function enviar() {
+    if (!v.nombre.trim()) return setErr("Escribe el nombre de la persona (o «Por asignar» si aún no se define).");
+    onGuardar({ nombre: v.nombre.trim(), puesto: v.puesto.trim(), titulo: v.titulo.trim(), etiqueta: v.etiqueta.trim(), ramas: v.ramas.split("\n").map((r) => r.trim()).filter(Boolean) });
+  }
+  return (
+    <div className="form-modal">
+      <p className="nota" style={{ margin: "0 0 12px" }}>
+        Se agrega un nivel por encima de <b>{nombreNodo(raiz)}</b>. Después puedes sumar más ramas con ＋ en la tarjeta nueva.
+      </p>
+      <div className="form-grid">
+        <label className="field"><span className="field-label">Nombre completo *</span><input className="input" value={v.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Ej. Por asignar" autoFocus /></label>
+        <label className="field"><span className="field-label">Puesto</span><input className="input" value={v.puesto} onChange={(e) => set("puesto", e.target.value)} placeholder="Ej. Director General" /></label>
+        <label className="field"><span className="field-label">Unidad que dirige (opcional)</span><input className="input" value={v.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Dirección Corporativa" /></label>
+        <label className="field"><span className="field-label">Etiqueta sobre la tarjeta (opcional)</span><input className="input" value={v.etiqueta} onChange={(e) => set("etiqueta", e.target.value)} placeholder="Ej. Dirección General" /></label>
+        <label className="field" style={{ gridColumn: "1 / -1" }}>
+          <span className="field-label">Otras ramas al mismo nivel que {nombreNodo(raiz)} (una por línea, opcional)</span>
+          <textarea className="input" rows={4} style={{ resize: "vertical", fontFamily: "inherit" }} value={v.ramas} onChange={(e) => set("ramas", e.target.value)} placeholder={"Ej.\nAdministración y Finanzas\nJurídico"} />
+        </label>
+      </div>
+      {err && <div className="error-msg">{err}</div>}
+      <div className="form-actions">
+        <button className="btn" onClick={onCancelar}>Cancelar</button>
+        <button className="btn btn-primary" onClick={enviar}>💾 Agregar nivel</button>
+      </div>
+    </div>
+  );
+}
+
+function Ficha({ raiz, nodo, edicion, onEditar, onAgregar, onEliminar, onQuitarNivel }) {
   const grupo = esGrupo(nodo);
   const padre = padreDe(raiz, nodo.id);
   const wa = waLink(nodo.telefono);
@@ -240,6 +274,7 @@ function Ficha({ raiz, nodo, edicion, onEditar, onAgregar, onEliminar }) {
         {edicion && <button className="btn" onClick={onEditar}>✏️ Editar</button>}
         {edicion && <button className="btn" onClick={onAgregar}>＋ Agregar a su equipo</button>}
         {edicion && nodo.id !== raiz.id && <button className="btn" style={{ color: "var(--red)" }} onClick={onEliminar}>🗑️ Eliminar</button>}
+        {edicion && nodo.id === raiz.id && raiz.hijos.length === 1 && <button className="btn" onClick={onQuitarNivel} title="La única rama pasa a ser el nivel más alto">⬇ Quitar este nivel</button>}
       </div>
     </div>
   );
@@ -343,6 +378,8 @@ export default function OrganigramaOperacional({ soloLectura }) {
     c.scrollTo({ left: 0, top: 0, behavior: "smooth" });
   }, [tam.w, tam.h, pantalla]);
 
+  const ajustarRef = useRef(null);
+  ajustarRef.current = ajustar;
   const ajustado = useRef(false);
   useEffect(() => {
     if (!ajustado.current && tam.w) { ajustado.current = true; ajustar(); }
@@ -397,7 +434,7 @@ export default function OrganigramaOperacional({ soloLectura }) {
   function guardarForm(v) {
     const campos = v.kind === "grupo"
       ? { titulo: v.titulo, icono: v.icono || "📁", color: v.color }
-      : { nombre: v.nombre, puesto: v.puesto, titulo: v.titulo, ubicacion: v.ubicacion, telefono: v.telefono, foto: v.foto, color: v.color };
+      : { nombre: v.nombre, puesto: v.puesto, titulo: v.titulo, etiqueta: v.etiqueta, ubicacion: v.ubicacion, telefono: v.telefono, foto: v.foto, color: v.color };
     if (modal.modo === "nuevo") {
       const padre = buscar(raiz, v.padreId);
       const nodo = { id: nuevoId(), kind: v.kind, etiqueta: "", area: padre?.area || raiz.area || "", hijos: [], ...campos };
@@ -412,6 +449,21 @@ export default function OrganigramaOperacional({ soloLectura }) {
       });
       if (v.padreId) setAbiertos((p) => new Set(p).add(v.padreId));
     }
+    setModal(null);
+  }
+
+  function guardarSuperior(v) {
+    const anteriorId = raiz.id;
+    cambiar((r) => agregarNivelSuperior(r, v, v.ramas));
+    setAbiertos((p) => new Set(p).add(anteriorId));
+    setModal(null);
+    setTimeout(() => ajustarRef.current?.(), 600); // el árbol creció: se vuelve a ajustar a la pantalla
+  }
+
+  function quitarNivel() {
+    if (raiz.hijos.length !== 1) return;
+    if (!window.confirm(`¿Quitar el nivel "${nombreNodo(raiz)}"?\n\n${nombreNodo(raiz.hijos[0])} pasará a ser el nivel más alto.`)) return;
+    cambiar((r) => quitarNivelSuperior(r));
     setModal(null);
   }
 
@@ -478,7 +530,7 @@ export default function OrganigramaOperacional({ soloLectura }) {
     <div style={{ display: "grid", gap: 16 }}>
       <Banner
         icono="🏛️" titulo="Organigrama Operacional"
-        subtitulo="Dirección General de Operaciones: subdirecciones, gerencias y equipos. Haz clic en un nodo para desplegarlo"
+        subtitulo={raiz.id === "dir" ? "Dirección General de Operaciones: subdirecciones, gerencias y equipos. Haz clic en un nodo para desplegarlo" : "Niveles superiores, Dirección General de Operaciones, subdirecciones, gerencias y equipos. Haz clic en un nodo para desplegarlo"}
         pills={[`👥 ${stats.total} personas`, `🗓️ ${new Date().toLocaleDateString("es-MX")}`, ESTADO[guardado], ...(soloLectura ? ["👁️ Solo lectura"] : [])]}
       />
       <Kpis items={kpis} />
@@ -506,6 +558,7 @@ export default function OrganigramaOperacional({ soloLectura }) {
           )}
           {puedeEditar && edicion && (
             <div className="seg">
+              <button onClick={() => setModal({ tipo: "superior" })} title="Agrega un nivel por encima de lo que hay hoy">⬆ Agregar nivel superior</button>
               <button onClick={exportar} title="Descarga una copia del organigrama (con fotos)">⬇️ Exportar</button>
               <button onClick={() => importRef.current?.click()}>⬆️ Importar</button>
               <button onClick={restablecer} style={{ color: "var(--red)" }}>↺ Restablecer</button>
@@ -555,8 +608,13 @@ export default function OrganigramaOperacional({ soloLectura }) {
           <Modal titulo={esGrupo(modalNodo) ? "Ficha del grupo" : "Ficha de personal"} onClose={() => setModal(null)}>
             <Ficha
               raiz={raiz} nodo={modalNodo} edicion={edicion && puedeEditar}
-              onEditar={() => editar(modalNodo.id)} onAgregar={() => agregar(modalNodo.id)} onEliminar={() => eliminar(modalNodo.id)}
+              onEditar={() => editar(modalNodo.id)} onAgregar={() => agregar(modalNodo.id)} onEliminar={() => eliminar(modalNodo.id)} onQuitarNivel={quitarNivel}
             />
+          </Modal>
+        )}
+        {modal?.tipo === "superior" && (
+          <Modal titulo="⬆ Agregar nivel superior" onClose={() => setModal(null)}>
+            <FormSuperior raiz={raiz} onGuardar={guardarSuperior} onCancelar={() => setModal(null)} />
           </Modal>
         )}
         {modal?.tipo === "form" && (modal.modo === "nuevo" || modalNodo) && (

@@ -189,6 +189,38 @@ function FormUsuario({ onCreado, onCancelar }) {
   );
 }
 
+// ---- Editar o agregar el correo de un usuario ------------------------------------------------
+const CORREO_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+function FormCorreo({ usuario, correo, onGuardar, onCancelar }) {
+  const [v, setV] = useState(correo || "");
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const limpio = v.trim();
+  const invalido = limpio !== "" && !CORREO_RE.test(limpio);
+
+  async function guardar(valor) {
+    setGuardando(true); setError("");
+    try { await onGuardar(valor); } catch (e) { setError(e.message); setGuardando(false); }
+  }
+
+  return (
+    <div className="form-modal">
+      <label className="field"><span className="field-label">Correo electrónico de <b>{usuario}</b></span>
+        <input className="input" type="email" value={v} onChange={(e) => setV(e.target.value)} placeholder="nombre@empresa.com" autoComplete="off" autoFocus /></label>
+      <p className="nota" style={{ margin: "10px 0 0" }}>
+        El correo queda <b>sin confirmar</b> hasta que la persona lo valide con un código en «Mi perfil». Solo a un correo confirmado se le puede enviar el enlace para restablecer la contraseña.
+      </p>
+      {invalido && <div className="error-msg">Escribe un correo válido, por ejemplo nombre@empresa.com.</div>}
+      {error && <div className="error-msg">{error}</div>}
+      <div className="form-actions">
+        {correo && <button className="btn" style={{ marginRight: "auto", color: "var(--red)" }} onClick={() => guardar("")} disabled={guardando}>Quitar correo</button>}
+        <button className="btn" onClick={onCancelar} disabled={guardando}>Cancelar</button>
+        <button className="btn btn-primary" onClick={() => guardar(limpio)} disabled={guardando || !limpio || invalido || limpio.toLowerCase() === (correo || "").toLowerCase()}>{guardando ? "Guardando…" : "💾 Guardar correo"}</button>
+      </div>
+    </div>
+  );
+}
+
 // ---- Panel ----------------------------------------------------------------------------------------
 export default function PanelUsuarios({ yo }) {
   const [estado, setEstado] = useState({ cargando: true, error: "", usuarios: [] });
@@ -196,6 +228,7 @@ export default function PanelUsuarios({ yo }) {
   const [aviso, setAviso] = useState(null);
   const [permisosDe, setPermisosDe] = useState(null);
   const [nuevo, setNuevo] = useState(false);
+  const [correoDe, setCorreoDe] = useState(null);
   const [busqueda, setBusqueda] = useState("");
 
   const cargar = useCallback(() => {
@@ -209,6 +242,14 @@ export default function PanelUsuarios({ yo }) {
     const q = busqueda.trim().toLowerCase();
     return estado.usuarios.filter((u) => !q || `${u.usuario} ${u.correo} ${u.rol}`.toLowerCase().includes(q));
   }, [estado.usuarios, busqueda]);
+
+  async function guardarCorreo(valor) {
+    const nombre = correoDe.usuario;
+    await api.adminEditarUsuario(nombre, { correo: valor });
+    setAviso({ ok: true, t: valor ? `Correo de ${nombre} guardado. Queda pendiente de confirmar.` : `Correo de ${nombre} eliminado.` });
+    setCorreoDe(null);
+    cargar();
+  }
 
   async function accion(fn, okTxt) {
     try { const r = await fn(); setAviso({ ok: true, t: okTxt ?? r?.mensaje ?? "Listo.", extra: r?.passwordTemporal }); cargar(); }
@@ -250,7 +291,12 @@ export default function PanelUsuarios({ yo }) {
                         {Object.entries(ROL_TXT).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
                       </select>
                     </td>
-                    <td>{u.correo ? <>{u.correo} {u.correoVerificado ? <span title="Confirmado" style={{ color: "var(--green)" }}>✓</span> : <span title="Sin confirmar" style={{ color: "var(--amber)" }}>⚠</span>}</> : <span className="nota" style={{ padding: 0, background: "none", border: 0 }}>Sin correo</span>}</td>
+                    <td>
+                      <div className="adm-correo">
+                        {u.correo ? <span>{u.correo} {u.correoVerificado ? <span title="Confirmado" style={{ color: "var(--green)" }}>✓</span> : <span title="Sin confirmar" style={{ color: "var(--amber)" }}>⚠</span>}</span> : <span className="nota" style={{ padding: 0, background: "none", border: 0 }}>Sin correo</span>}
+                        <button className="btn" title={u.correo ? "Editar correo" : "Agregar correo"} aria-label={`${u.correo ? "Editar" : "Agregar"} correo de ${u.usuario}`} onClick={() => setCorreoDe(u)}>{u.correo ? "✏️" : "＋ Agregar"}</button>
+                      </div>
+                    </td>
                     <td>
                       <label className="adm-sw"><input type="checkbox" checked={u.activo} disabled={soy} onChange={(e) => accion(() => api.adminEditarUsuario(u.usuario, { activo: e.target.checked }), e.target.checked ? "Usuario activado." : "Usuario desactivado y sesiones cerradas.")} /> {u.activo ? "Activo" : "Inactivo"}</label>
                     </td>
@@ -272,6 +318,7 @@ export default function PanelUsuarios({ yo }) {
         </div>
       )}
 
+      {correoDe && <Modal titulo={`✉️ Correo de ${correoDe.usuario}`} onClose={() => setCorreoDe(null)}><FormCorreo usuario={correoDe.usuario} correo={correoDe.correo} onGuardar={guardarCorreo} onCancelar={() => setCorreoDe(null)} /></Modal>}
       {nuevo && <Modal titulo="➕ Nuevo usuario" onClose={() => setNuevo(false)}><FormUsuario onCreado={cargar} onCancelar={() => setNuevo(false)} /></Modal>}
       {permisosDe && catalogo && <EditorPermisos usuario={permisosDe} catalogo={catalogo} onCerrar={() => setPermisosDe(null)} onGuardado={() => { cargar(); setAviso({ ok: true, t: "Permisos guardados. Se aplican en segundos." }); }} />}
     </div>

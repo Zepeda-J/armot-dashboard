@@ -642,3 +642,16 @@ button.user-box:focus-visible { outline: 2px solid var(--blue); outline-offset: 
 .adm-seg button { padding: 4px 9px; font-size: .74rem; }
 .adm-seg button:disabled { opacity: .4; cursor: not-allowed; }
 @media (max-width: 700px) { .adm-tab-h { align-items: flex-start; } .adm-campos { grid-template-columns: 1fr; } }
+
+/* ===== Usuarios: correo editable en la tabla ===== */
+.adm-correo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm-correo .btn { padding: 3px 9px; font-size: .78rem; }
+
+/* ===== Menú lateral en móvil: capas, altura y desplazamiento =====
+   styles.css se carga después de este archivo y, a igual especificidad, pisaba z-index, height y width del cajón.
+   Por eso estas reglas usan ".app > .sidebar" (más específico) y quedan por encima de todo lo flotante (IA, Jarvis, modales). */
+@media (max-width: 900px) {
+  .app > .side-fondo { z-index: 130; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(8, 10, 20, .6); }
+  .app > .sidebar { z-index: 140; top: 0; bottom: 0; left: 0; height: auto; max-height: none; width: min(300px, 86vw); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); pointer-events: none; }
+  .app > .sidebar.abierto { z-index: 140; pointer-events: auto; }
+}

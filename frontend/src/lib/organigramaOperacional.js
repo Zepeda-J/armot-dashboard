@@ -116,6 +116,28 @@ export function estadisticas(raiz) {
   };
 }
 
+/* ------------------------------------------------------- niveles por encima de la raíz */
+const RAMAS_SUPERIORES = ["#0ea5e9", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#64748b"];
+
+/** Agrega un nivel por encima de la raíz actual: la raíz pasa a ser una rama del nodo nuevo.
+ *  `ramas` crea, al mismo nivel que la raíz anterior, un responsable "Por asignar" por cada nombre de área. */
+export function agregarNivelSuperior(raiz, datos, ramas = []) {
+  const hermanas = ramas.map((area, i) => ({
+    id: nuevoId(), kind: "persona", nombre: "Por asignar", puesto: "Responsable", titulo: area, etiqueta: "Dirección", area,
+    ubicacion: "", telefono: "", foto: "", color: RAMAS_SUPERIORES[i % RAMAS_SUPERIORES.length], hijos: [],
+  }));
+  return {
+    id: nuevoId(), kind: "persona", nombre: datos.nombre, puesto: datos.puesto || "", titulo: datos.titulo || "",
+    etiqueta: datos.etiqueta || "Nivel superior", area: datos.titulo || "", ubicacion: "", telefono: "", foto: "", color: "",
+    hijos: [raiz, ...hermanas],
+  };
+}
+
+/** Quita el nivel más alto cuando solo tiene una rama: esa rama pasa a ser la raíz. */
+export function quitarNivelSuperior(raiz) {
+  return raiz.hijos.length === 1 ? raiz.hijos[0] : raiz;
+}
+
 /* ------------------------------------------------------------------ búsqueda */
 const textoNodo = (n) => normalizar(esGrupo(n) ? n.titulo : [n.nombre, n.puesto, n.ubicacion, n.titulo, n.area].join(" "));
 /** { golpes: ids que coinciden, abrir: ids a desplegar para verlos } */
