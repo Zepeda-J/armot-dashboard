@@ -260,7 +260,7 @@ export default function PanelUsuarios({ yo }) {
                     </td>
                     <td><div className="adm-acc-td">
                       <button className="btn" title="Enviar enlace de restablecimiento al correo" disabled={!u.correo || !u.correoVerificado} onClick={() => accion(() => api.adminEnviarReset(u.usuario))}>✉️ Enviar enlace</button>
-                      <button className="btn" title="Asignar una contraseña temporal" onClick={() => window.confirm(`¿Asignar una contraseña temporal a ${u.usuario}? Se cerrarán sus sesiones.`) && accion(() => api.adminPassword(u.usuario), `Contraseña temporal asignada a ${u.usuario}.`)}>🔑 Temporal</button>
+                      <button className="btn" title={soy ? "Tu propia contraseña se cambia en «Mi perfil»" : "Asignar una contraseña temporal"} disabled={soy} onClick={() => window.confirm(`¿Asignar una contraseña temporal a ${u.usuario}? Se cerrarán sus sesiones.`) && accion(() => api.adminPassword(u.usuario), `Contraseña temporal asignada a ${u.usuario}.`)}>🔑 Temporal</button>
                       {!soy && <button className="btn" style={{ color: "var(--red)" }} title="Eliminar usuario" onClick={() => window.confirm(`¿Eliminar a ${u.usuario}? No se puede deshacer.`) && accion(() => api.adminEliminarUsuario(u.usuario), "Usuario eliminado.")}>🗑️</button>}
                     </div></td>
                   </tr>
