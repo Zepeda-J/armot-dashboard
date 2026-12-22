@@ -36,12 +36,13 @@ function Formulario({ campos, inicial, onGuardar, onCancelar, guardando, error }
           <label className="field" key={c.n}>
             <span className="field-label">{c.n}{c.req ? " *" : ""}</span>
             {c.t === "opcion" ? (
-              <select className="select" value={v[c.n]} onChange={(e) => cambiar(c.n, e.target.value)}>
+              <select className="select" disabled={c.editable === false} value={v[c.n]} onChange={(e) => cambiar(c.n, e.target.value)}>
                 {c.op.map((o) => <option key={o}>{o}</option>)}
               </select>
             ) : (
               <input
                 className="input"
+                disabled={c.editable === false}
                 type={c.t === "numero" ? "number" : c.t === "fecha" ? "date" : c.t === "link" ? "url" : "text"}
                 step={c.t === "numero" ? "0.01" : undefined}
                 placeholder={c.t === "link" ? "https://…" : ""}
@@ -63,7 +64,7 @@ function Formulario({ campos, inicial, onGuardar, onCancelar, guardando, error }
 
 export default function Tablero({ clave }) {
   const cfg = TABLEROS[clave];
-  const [estado, setEstado] = useState({ cargando: true, error: "", campos: [], filas: [] });
+  const [estado, setEstado] = useState({ cargando: true, error: "", campos: [], filas: [], permisos: null });
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState("Todos");
   const [sel, setSel] = useState(new Set());
@@ -75,7 +76,7 @@ export default function Tablero({ clave }) {
 
   const cargar = useCallback(() => {
     api.tablero(clave)
-      .then((d) => setEstado({ cargando: false, error: "", campos: d.campos, filas: d.filas }))
+      .then((d) => setEstado({ cargando: false, error: "", campos: d.campos, filas: d.filas, permisos: d.permisos || null }))
       .catch((e) => setEstado((p) => ({ ...p, cargando: false, error: e.message })));
   }, [clave]);
 
@@ -86,6 +87,7 @@ export default function Tablero({ clave }) {
   }, [cargar]);
 
   const { campos, filas } = estado;
+  const perm = estado.permisos || { editar: true, crear: true, eliminar: true };
   const datos = useMemo(() => filas.map((f) => ({ _id: f.id, ...f.datos })), [filas]);
 
   const opciones = ["Todos", ...cfg.estatus, ...Object.keys(cfg.extras)];
@@ -180,8 +182,8 @@ export default function Tablero({ clave }) {
               ))}
             </div>
             <span className="toolbar-sp" />
-            <button className="btn btn-primary" onClick={() => { setErrForm(""); setModal({ fila: null }); }}>➕ Agregar</button>
-            <button className="btn" onClick={() => inputArchivo.current?.click()}>⬆️ Importar</button>
+            {perm.crear && <button className="btn btn-primary" onClick={() => { setErrForm(""); setModal({ fila: null }); }}>➕ Agregar</button>}
+            {perm.crear && <button className="btn" onClick={() => inputArchivo.current?.click()}>⬆️ Importar</button>}
             <button className="btn" onClick={exportar} disabled={!datos.length}>⬇️ Exportar</button>
             <input ref={inputArchivo} type="file" accept=".csv,text/csv" hidden onChange={importar} />
           </div>
@@ -193,7 +195,7 @@ export default function Tablero({ clave }) {
             <>
               <div className="resumen-txt">
                 Mostrando <b>{vista.length}</b> de <b>{datos.length}</b> registros
-                {sel.size > 0 && (
+                {perm.eliminar && sel.size > 0 && (
                   <button className="btn" style={{ marginLeft: 12, color: "var(--red)", borderColor: "var(--red)" }} onClick={eliminarSeleccion}>🗑️ Eliminar {sel.size} marcado(s)</button>
                 )}
               </div>
@@ -204,7 +206,7 @@ export default function Tablero({ clave }) {
                   <table className="tbl">
                     <thead>
                       <tr>
-                        <th><input type="checkbox" checked={todasMarcadas} onChange={alternarTodas} aria-label="Marcar todos" /></th>
+                        <th>{perm.eliminar && <input type="checkbox" checked={todasMarcadas} onChange={alternarTodas} aria-label="Marcar todos" />}</th>
                         <th />
                         {campos.map((c) => <th key={c.n} className={c.t === "numero" ? "num" : ""}>{c.n}</th>)}
                       </tr>
@@ -212,8 +214,8 @@ export default function Tablero({ clave }) {
                     <tbody>
                       {vista.map((d) => (
                         <tr key={d._id}>
-                          <td><input type="checkbox" checked={sel.has(d._id)} onChange={() => alternar(d._id)} aria-label="Marcar fila" /></td>
-                          <td><button className="btn btn-icon" title="Editar" onClick={() => { setErrForm(""); setModal({ fila: d }); }}>✏️</button></td>
+                          <td>{perm.eliminar && <input type="checkbox" checked={sel.has(d._id)} onChange={() => alternar(d._id)} aria-label="Marcar fila" />}</td>
+                          <td>{perm.editar && <button className="btn btn-icon" title="Editar" onClick={() => { setErrForm(""); setModal({ fila: d }); }}>✏️</button>}</td>
                           {campos.map((c) => <td key={c.n} className={c.t === "numero" ? "num" : ""}>{celda(c, d[c.n])}</td>)}
                         </tr>
                       ))}

@@ -16,6 +16,14 @@ services:
         sync: false
       - key: FRONTEND_ORIGIN    # URL del frontend en Pages, sin "/" final ni ruta
         sync: false
+      - key: BREVO_API_KEY      # correos sin dominio propio (brevo.com); alternativa a RESEND_API_KEY
+        sync: false
+      - key: RESEND_API_KEY     # correos de recuperación de contraseña (resend.com)
+        sync: false
+      - key: MAIL_FROM          # p. ej. Armot <no-reply@tudominio.com> (dominio verificado en Resend)
+        sync: false
+      - key: APP_URL            # URL del frontend, p. ej. https://zepeda-j.github.io/armot-dashboard/
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: AI_PROVIDER

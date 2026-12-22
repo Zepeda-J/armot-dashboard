@@ -2,7 +2,7 @@
 // La tabla se crea sola la primera vez (idempotente), así no hay que correr SQL a mano.
 const express = require("express");
 const { query, requireDb } = require("../db/supabase");
-const { requireAuth, requireRole } = require("../middleware/auth");
+const { requireAuth, requireTab } = require("../middleware/auth");
 
 const router = express.Router();
 const CLAVE = "operaciones";
@@ -22,7 +22,7 @@ async function asegurarTabla() {
 }
 
 // GET /api/organigrama -> { doc | null, actualizadoEn, actualizadoPor }
-router.get("/", requireAuth, requireRole("admin", "usuario", "personal"), requireDb, async (req, res, next) => {
+router.get("/", requireAuth, requireTab("organigrama"), requireDb, async (req, res, next) => {
   try {
     await asegurarTabla();
     const r = await query("select doc, actualizado_por, actualizado_en from organigrama_operacional where clave = $1", [CLAVE]);
@@ -35,7 +35,7 @@ router.get("/", requireAuth, requireRole("admin", "usuario", "personal"), requir
 });
 
 // PUT /api/organigrama  { doc: { raiz } }
-router.put("/", requireAuth, requireRole("admin", "usuario"), requireDb, async (req, res, next) => {
+router.put("/", requireAuth, requireTab("organigrama", "editar"), requireDb, async (req, res, next) => {
   try {
     const doc = req.body?.doc;
     if (!doc || typeof doc !== "object" || !doc.raiz || typeof doc.raiz !== "object" || !Array.isArray(doc.raiz.hijos)) {

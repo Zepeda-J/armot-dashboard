@@ -57,7 +57,7 @@ function aBase64(archivo) {
   });
 }
 
-function FormPersona({ clave, cfg, persona, personas, onGuardar, onCancelar, guardando, error }) {
+function FormPersona({ clave, cfg, persona, personas, ed = () => true, onGuardar, onCancelar, guardando, error }) {
   const nuevo = !persona;
   const siguienteId = useMemo(() => {
     const nums = personas.map((p) => (String(p.id).match(/(\d+)$/) || [])[1]).filter(Boolean).map(Number);
@@ -94,27 +94,27 @@ function FormPersona({ clave, cfg, persona, personas, onGuardar, onCancelar, gua
     <div className="form-modal">
       <div className="form-grid">
         <label className="field"><span className="field-label">Nombre completo *</span>
-          <input className="input" value={v.nombre} onChange={(e) => set("nombre", e.target.value)} /></label>
+          <input className="input" disabled={!ed("nombre")} value={v.nombre} onChange={(e) => set("nombre", e.target.value)} /></label>
         {nuevo && clave === "coordinadores" ? (
           <label className="field"><span className="field-label">ID de usuario *</span>
             <input className="input" value={v.id} onChange={(e) => set("id", e.target.value)} /></label>
         ) : <span />}
         <label className="field"><span className="field-label">Puesto / Cargo{clave === "administracion" ? " *" : ""}</span>
           {nuevo && clave === "coordinadores" ? (
-            <select className="select" value={v.puesto} onChange={(e) => set("puesto", e.target.value)}>{PUESTOS_COORD.map((p) => <option key={p}>{p}</option>)}</select>
-          ) : <input className="input" value={v.puesto} onChange={(e) => set("puesto", e.target.value)} />}
+            <select className="select" disabled={!ed("puesto")} value={v.puesto} onChange={(e) => set("puesto", e.target.value)}>{PUESTOS_COORD.map((p) => <option key={p}>{p}</option>)}</select>
+          ) : <input className="input" disabled={!ed("puesto")} value={v.puesto} onChange={(e) => set("puesto", e.target.value)} />}
         </label>
         <label className="field"><span className="field-label">{cfg.etiquetaGrupo}</span>
-          <select className="select" value={v.departamento} onChange={(e) => set("departamento", e.target.value)}>{grupos.map((g) => <option key={g}>{g}</option>)}</select></label>
+          <select className="select" disabled={!ed("departamento")} value={v.departamento} onChange={(e) => set("departamento", e.target.value)}>{grupos.map((g) => <option key={g}>{g}</option>)}</select></label>
         <label className="field"><span className="field-label">Estado</span>
-          <select className="select" value={v.estado} onChange={(e) => set("estado", e.target.value)}>{ESTADOS.map((g) => <option key={g}>{g}</option>)}</select></label>
+          <select className="select" disabled={!ed("estado")} value={v.estado} onChange={(e) => set("estado", e.target.value)}>{ESTADOS.map((g) => <option key={g}>{g}</option>)}</select></label>
         <label className="field"><span className="field-label">Nivel de acceso</span>
-          {nuevo ? <select className="select" value={v.nivel_acceso} onChange={(e) => set("nivel_acceso", e.target.value)}>{NIVELES.map((g) => <option key={g}>{g}</option>)}</select>
-            : <input className="input" value={v.nivel_acceso} onChange={(e) => set("nivel_acceso", e.target.value)} />}</label>
+          {nuevo ? <select className="select" disabled={!ed("nivel_acceso")} value={v.nivel_acceso} onChange={(e) => set("nivel_acceso", e.target.value)}>{NIVELES.map((g) => <option key={g}>{g}</option>)}</select>
+            : <input className="input" disabled={!ed("nivel_acceso")} value={v.nivel_acceso} onChange={(e) => set("nivel_acceso", e.target.value)} />}</label>
         <label className="field"><span className="field-label">Correo electrónico</span>
-          <input className="input" type="email" value={v.email} onChange={(e) => set("email", e.target.value)} /></label>
+          <input className="input" type="email" disabled={!ed("email")} value={v.email} onChange={(e) => set("email", e.target.value)} /></label>
         <label className="field"><span className="field-label">Teléfono</span>
-          <input className="input" value={v.telefono} onChange={(e) => set("telefono", e.target.value)} /></label>
+          <input className="input" disabled={!ed("telefono")} value={v.telefono} onChange={(e) => set("telefono", e.target.value)} /></label>
         {!nuevo && (
           <label className="field" style={{ gridColumn: "1 / -1" }}>
             <span className="field-label">Motivo del cambio de estado (opcional){cambioEstado ? " · se guardará en el histórico laboral" : ""}</span>
@@ -122,7 +122,7 @@ function FormPersona({ clave, cfg, persona, personas, onGuardar, onCancelar, gua
         )}
         <label className="field" style={{ gridColumn: "1 / -1" }}>
           <span className="field-label">{nuevo ? "Foto de perfil" : "Reemplazar foto (opcional)"} · JPG o PNG, máx. 3 MB</span>
-          <input className="input" type="file" accept="image/png,image/jpeg" onChange={(e) => setFoto(e.target.files?.[0] || null)} /></label>
+          <input className="input" type="file" disabled={!ed("foto")} accept="image/png,image/jpeg" onChange={(e) => setFoto(e.target.files?.[0] || null)} /></label>
       </div>
       {(error || errLocal) && <div className="error-msg">{errLocal || error}</div>}
       <div className="form-actions">
@@ -133,7 +133,7 @@ function FormPersona({ clave, cfg, persona, personas, onGuardar, onCancelar, gua
   );
 }
 
-function Tarjeta({ ruta, p, soloLectura, onEditar, onEliminar }) {
+function Tarjeta({ ruta, p, soloLectura, puedeEliminar = true, onEditar, onEliminar }) {
   const wa = waLink(p.telefono);
   return (
     <div className="pcard">
@@ -158,16 +158,16 @@ function Tarjeta({ ruta, p, soloLectura, onEditar, onEliminar }) {
       {!soloLectura && (
         <div className="pcard-acciones">
           <button className="btn" onClick={() => onEditar(p)}>✏️ Editar</button>
-          <button className="btn" style={{ color: "var(--red)" }} onClick={() => onEliminar(p)}>🗑️ Eliminar</button>
+          {puedeEliminar && <button className="btn" style={{ color: "var(--red)" }} onClick={() => onEliminar(p)}>🗑️ Eliminar</button>}
         </div>
       )}
     </div>
   );
 }
 
-export default function Personal({ clave, soloLectura }) {
+export default function Personal({ clave, soloLectura: soloLecturaProp }) {
   const cfg = CONFIG[clave];
-  const [estado, setEstado] = useState({ cargando: true, error: "", personas: [] });
+  const [estado, setEstado] = useState({ cargando: true, error: "", personas: [], permisos: null });
   const [historial, setHistorial] = useState([]);
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState("Todos");
@@ -180,17 +180,23 @@ export default function Personal({ clave, soloLectura }) {
 
   const cargar = useCallback(() => {
     Promise.all([api.personal(clave), api.historialPersonal(clave)])
-      .then(([p, h]) => { setEstado({ cargando: false, error: "", personas: p.personas }); setHistorial(h.historial); })
+      .then(([p, h]) => { setEstado({ cargando: false, error: "", personas: p.personas, permisos: p.permisos || null }); setHistorial(h.historial); })
       .catch((e) => setEstado((s) => ({ ...s, cargando: false, error: e.message })));
   }, [clave]);
 
   useEffect(() => {
-    setEstado({ cargando: true, error: "", personas: [] });
+    setEstado({ cargando: true, error: "", personas: [], permisos: null });
     setBusqueda(""); setFiltro("Todos"); setGrupo("Todas"); setVista("tarjetas");
     cargar();
   }, [cargar]);
 
   const personas = estado.personas;
+  // Permisos que manda el servidor (por usuario). Sin ellos se respeta la prop heredada.
+  const permisos = estado.permisos;
+  const soloLectura = soloLecturaProp || (permisos ? !permisos.editar : false);
+  const puedeCrear = !soloLectura && (permisos ? permisos.crear : true);
+  const puedeEliminar = permisos ? permisos.eliminar : true;
+  const ed = (campo) => (permisos ? permisos.campos?.[campo] === "editar" : true);
   const conteo = useMemo(() => ({
     Todos: personas.length,
     ...Object.fromEntries(ESTADOS.map((e) => [e, personas.filter((p) => p.estado === e).length])),
@@ -278,7 +284,7 @@ export default function Personal({ clave, soloLectura }) {
               ))}
             </div>
             <span className="toolbar-sp" />
-            {!soloLectura && <button className="btn btn-primary" onClick={() => { setErrForm(""); setModal({ persona: null }); }}>{cfg.etiquetaNuevo}</button>}
+            {puedeCrear && <button className="btn btn-primary" onClick={() => { setErrForm(""); setModal({ persona: null }); }}>{cfg.etiquetaNuevo}</button>}
           </div>
           {aviso && <div className="nota" onClick={() => setAviso("")}>{aviso} <span style={{ opacity: 0.6 }}>(clic para cerrar)</span></div>}
 
@@ -297,7 +303,7 @@ export default function Personal({ clave, soloLectura }) {
                     <section key={g}>
                       <div className="grupo">{cfg.iconos[g] || "📍"} {g} <span>{lista.length}</span></div>
                       <div className="cards">
-                        {lista.map((p) => <Tarjeta key={p.id} ruta={clave} p={p} soloLectura={soloLectura} onEditar={(x) => { setErrForm(""); setModal({ persona: x }); }} onEliminar={eliminar} />)}
+                        {lista.map((p) => <Tarjeta key={p.id} ruta={clave} p={p} soloLectura={soloLectura} puedeEliminar={puedeEliminar} onEditar={(x) => { setErrForm(""); setModal({ persona: x }); }} onEliminar={eliminar} />)}
                       </div>
                     </section>
                   );
@@ -354,7 +360,7 @@ export default function Personal({ clave, soloLectura }) {
 
       {modal && (
         <Modal titulo={modal.persona ? "✏️ Editar credencial" : "➕ Nueva credencial"} onClose={() => setModal(null)}>
-          <FormPersona clave={clave} cfg={cfg} persona={modal.persona} personas={personas} onGuardar={guardar} onCancelar={() => setModal(null)} guardando={guardando} error={errForm} />
+          <FormPersona clave={clave} cfg={cfg} persona={modal.persona} personas={personas} ed={ed} onGuardar={guardar} onCancelar={() => setModal(null)} guardando={guardando} error={errForm} />
         </Modal>
       )}
     </div>

@@ -7,11 +7,13 @@ import Contratos from "./tabs/Contratos";
 import Personal from "./tabs/Personal";
 import Tablero from "./tabs/Tablero";
 import OrganigramaOperacional from "./tabs/OrganigramaOperacional";
-import { obtenerSesion, cerrarSesion } from "./api";
+import PanelUsuarios from "./tabs/PanelUsuarios";
+import PerfilModal from "./components/PerfilModal";
+import { api, obtenerSesion, cerrarSesion } from "./api";
 import { aplicarTema, temaInicial } from "./lib/tema";
 import "./styles-extra.css";
 
-// Pestañas por rol: "personal" solo ve Coordinadores y Administración (igual que PESTANAS_POR_ROL en Streamlit).
+// Las pestañas visibles salen de los permisos que asigna el administrador a cada usuario (ver Usuarios y permisos).
 const TODAS = [
   { id: "resumen", etiqueta: "Resumen Global" },
   { id: "contratos", etiqueta: "Contratos" },
@@ -37,9 +39,11 @@ const ICONOS_SECCION = {
   administracion: <svg {...SVG}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V4h6v3M3 13h18" /></svg>,
   facturacion: <svg {...SVG}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>,
   acuerdos: <svg {...SVG}><path d="M8 12l3 3 5-6M4 4h16v16H4z" /></svg>,
+  usuarios: <svg {...SVG}><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>,
   organigrama: <svg {...SVG}><rect x="9" y="3" width="6" height="5" rx="1" /><rect x="3" y="16" width="6" height="5" rx="1" /><rect x="15" y="16" width="6" height="5" rx="1" /><path d="M12 8v4M6 16v-4h12v4" /></svg>,
 };
-const PESTANAS_POR_ROL = { personal: ["coordinadores", "administracion", "organigrama"] };
+// Pestaña solo para administradores (no depende de los permisos por pestaña).
+const PESTANA_ADMIN = { id: "usuarios", etiqueta: "Usuarios y permisos" };
 
 export default function App() {
   const [sesion, setSesion] = useState(obtenerSesion());
@@ -50,6 +54,14 @@ export default function App() {
   const [jarvis, setJarvis] = useState("apagado");
   const [esMovil, setEsMovil] = useState(() => window.matchMedia("(max-width: 900px)").matches);
   const [menuMovil, setMenuMovil] = useState(false);
+  const [perfil, setPerfil] = useState(sesion?.perfil || null);
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
+
+  // Perfil y permisos vigentes (se piden al entrar y al recargar para reflejar cambios del administrador).
+  useEffect(() => {
+    if (!sesion) return;
+    api.me().then(setPerfil).catch(() => {});
+  }, [sesion?.usuario]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // En pantallas chicas el menú lateral es un cajón que se abre con ☰ y se cierra solo al elegir algo.
   useEffect(() => {
@@ -74,12 +86,24 @@ export default function App() {
     return () => { window.removeEventListener("armot:ia-estado", ia); window.removeEventListener("armot:jarvis-estado", jv); };
   }, []);
 
-  if (!sesion) return <Login onLogin={setSesion} />;
+  if (!sesion) return <Login onLogin={(x) => { setPerfil(x.perfil || null); setSesion(x); }} />;
 
-  const visibles = PESTANAS_POR_ROL[sesion.rol] ? TODAS.filter((t) => PESTANAS_POR_ROL[sesion.rol].includes(t.id)) : TODAS;
+  if (!perfil) return <div className="aviso" style={{ margin: 40 }}>Cargando tu perfil…</div>;
+
+  const permisos = perfil.permisos || {};
+  const esAdmin = sesion.rol === "admin";
+  const visibles = [...TODAS.filter((t) => permisos[t.id] && permisos[t.id].nivel !== "ninguno"), ...(esAdmin ? [PESTANA_ADMIN] : [])];
+  if (!visibles.length) {
+    return (
+      <div className="aviso" style={{ margin: 40 }}>
+        Tu usuario aún no tiene pestañas habilitadas. Pide al administrador que te asigne acceso.
+        <div style={{ marginTop: 12 }}><button className="btn" onClick={salir}>Cerrar sesión</button></div>
+      </div>
+    );
+  }
   const actual = activa && visibles.some((t) => t.id === activa) ? activa : visibles[0].id;
-  const soloLectura = sesion.rol === "personal";
-  const puedeVerTodo = !PESTANAS_POR_ROL[sesion.rol];
+  const soloLecturaEn = (id) => permisos[id]?.nivel !== "editar";
+  const puedeVerTodo = sesion.rol !== "personal";
 
   function fijarTema(valor) {
     aplicarTema(valor);
@@ -92,6 +116,7 @@ export default function App() {
 
   function salir() {
     cerrarSesion();
+    setPerfil(null);
     setSesion(null);
   }
 
@@ -100,10 +125,10 @@ export default function App() {
       {esMovil && menuMovil && <div className="side-fondo" onClick={() => setMenuMovil(false)} aria-hidden="true" />}
       <aside className={`sidebar ${esMovil ? (menuMovil ? "abierto" : "") : (lateral ? "" : "rail")}`} aria-label="Menú lateral" aria-hidden={esMovil && !menuMovil ? true : undefined}>
         <div className="brand"><span className="brand-logo">📊</span><span className="side-txt">Armot · Dashboard</span></div>
-        <div className="user-box" title={`${sesion.usuario} · ${sesion.rol?.toUpperCase()}`}>
+        <button type="button" className="user-box" title="Mi perfil: correo y contraseña" onClick={() => { setPerfilAbierto(true); setMenuMovil(false); }}>
           <span className="user-av" aria-hidden="true">{(sesion.usuario || "?").slice(0, 1).toUpperCase()}</span>
           <span className="side-txt"><b>{sesion.usuario}</b><small>{sesion.rol === "admin" ? "Administrador" : sesion.rol === "personal" ? "Personal" : "Usuario"}</small></span>
-        </div>
+        </button>
 
         <div className="side-sec"><span className="side-txt">Secciones</span></div>
         <nav className="side-menu side-nav" aria-label="Secciones">
@@ -159,12 +184,22 @@ export default function App() {
 
         {actual === "resumen" && <ResumenGlobal esAdmin={sesion.rol === "admin"} />}
         {actual === "contratos" && <Contratos />}
-        {actual === "coordinadores" && <Personal clave="coordinadores" soloLectura={soloLectura} />}
-        {actual === "administracion" && <Personal clave="administracion" soloLectura={soloLectura} />}
+        {actual === "coordinadores" && <Personal clave="coordinadores" soloLectura={soloLecturaEn("coordinadores")} />}
+        {actual === "administracion" && <Personal clave="administracion" soloLectura={soloLecturaEn("administracion")} />}
         {actual === "facturacion" && <Tablero clave="facturacion" />}
         {actual === "acuerdos" && <Tablero clave="acuerdos" />}
-        {actual === "organigrama" && <OrganigramaOperacional soloLectura={soloLectura} />}
+        {actual === "organigrama" && <OrganigramaOperacional soloLectura={soloLecturaEn("organigrama")} />}
+        {actual === "usuarios" && esAdmin && <PanelUsuarios yo={sesion.usuario} />}
       </main>
+
+      {(perfilAbierto || perfil.debeCambiarPassword) && (
+        <PerfilModal
+          perfil={perfil}
+          obligatorio={perfil.debeCambiarPassword}
+          onCerrar={() => setPerfilAbierto(false)}
+          onActualizado={(cambios) => setPerfil((p) => ({ ...p, ...cambios }))}
+        />
+      )}
 
       <Jarvis
         pestanas={visibles}

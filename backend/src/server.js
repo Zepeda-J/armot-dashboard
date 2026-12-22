@@ -9,7 +9,9 @@ const driveRoutes = require("./routes/drive");
 const tablerosRoutes = require("./routes/tableros");
 const personalRoutes = require("./routes/personal");
 const organigramaRoutes = require("./routes/organigrama");
+const adminRoutes = require("./routes/admin");
 const { configurado: supabaseConfigurado } = require("./db/supabase");
+const { migrar } = require("./db/migraciones");
 
 if (!process.env.JWT_SECRET) {
   console.error("Falta JWT_SECRET en el archivo .env. Copia .env.example a .env y configúralo.");
@@ -31,6 +33,7 @@ app.use("/api/drive", driveRoutes);
 app.use("/api/tableros", tablerosRoutes);
 app.use("/api/personal", personalRoutes);
 app.use("/api/organigrama", organigramaRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Manejo genérico de errores no capturados en las rutas.
 app.use((err, req, res, next) => {
@@ -40,7 +43,10 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Error interno del servidor." });
 });
 
+app.set("trust proxy", 1); // Render va detrás de un proxy: así req.ip es la IP real
+
 const PORT = process.env.PORT || 4000;
+migrar();
 app.listen(PORT, () => {
   console.log(`Backend Armot escuchando en http://localhost:${PORT}`);
   if (!supabaseConfigurado()) console.log("Aviso: DATABASE_URL vacío — Coordinadores, Administración, Facturación y Acuerdos no tendrán datos.");
