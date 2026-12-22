@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import Banner from "../components/Banner";
 import Kpis from "../components/Kpis";
@@ -52,6 +52,83 @@ function Segmentado({ opciones: ops, valor, onChange }) {
       {ops.map((o) => (
         <button key={o} type="button" className={valor === o ? "on" : ""} onClick={() => onChange(o)}>{o}</button>
       ))}
+    </div>
+  );
+}
+
+const AVANZADOS = ["estado", "dependencia", "empresa", "gerencia"];
+const quitarValor = (f, clave, v) => ({ ...f, [clave]: f[clave].filter((x) => x !== v) });
+
+/** Barra compacta: periodo + estatus a la vista; el resto en «Más filtros». */
+function FiltrosBarra({ anios, periodo, setPeriodo, filtros, setFiltros, opcionesPor, total, visibles, onActualizar, cargando, onCsv, hayDatos, extra }) {
+  const [abierto, setAbierto] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!abierto) return undefined;
+    const fuera = (e) => ref.current && !ref.current.contains(e.target) && setAbierto(false);
+    const tecla = (e) => e.key === "Escape" && setAbierto(false);
+    document.addEventListener("mousedown", fuera);
+    window.addEventListener("keydown", tecla);
+    return () => { document.removeEventListener("mousedown", fuera); window.removeEventListener("keydown", tecla); };
+  }, [abierto]);
+
+  const avanzados = FILTROS.filter((f) => AVANZADOS.includes(f.clave));
+  const nAv = avanzados.reduce((n, f) => n + (filtros[f.clave].length ? 1 : 0), 0);
+  const activos = FILTROS.flatMap(({ clave, etiqueta }) => filtros[clave].map((v) => ({ clave, etiqueta: etiqueta.replace(" operando", "").replace(" responsable", ""), v })));
+  const estatusOps = opcionesPor("estatus");
+  const alternarEstatus = (o) => setFiltros((f) => ({ ...f, estatus: f.estatus.includes(o) ? f.estatus.filter((x) => x !== o) : [...f.estatus, o] }));
+
+  return (
+    <div className="fb-wrap">
+      <div className="fbar" ref={ref}>
+        <div className="field">
+          <span className="field-label">Periodo fiscal</span>
+          <Segmentado opciones={[...anios.map(String), "Todos"]} valor={periodo ?? "Todos"} onChange={setPeriodo} />
+        </div>
+        <span className="fb-sep" />
+        <div className="field">
+          <span className="field-label">Estatus</span>
+          <div className="fb-est" role="group" aria-label="Estatus">
+            {estatusOps.map((o) => <button key={o} type="button" className={filtros.estatus.includes(o) ? "on" : ""} aria-pressed={filtros.estatus.includes(o)} onClick={() => alternarEstatus(o)}>{o}</button>)}
+            {!estatusOps.length && <span className="nota">Sin opciones</span>}
+          </div>
+        </div>
+        <span className="fb-sep" />
+        <button type="button" className={`btn fb-mas${nAv ? " on" : ""}`} aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+          ⚙ Más filtros {nAv > 0 && <span className="fb-badge">{nAv}</span>} <span aria-hidden="true">▾</span>
+        </button>
+        <span className="fb-esp" />
+        <button type="button" className="btn" onClick={onCsv} disabled={!hayDatos} title="Exportar vista (CSV)">⬇ CSV</button>
+        <button type="button" className="btn btn-primary" onClick={onActualizar} disabled={cargando} title="Actualizar datos">🔄 {cargando ? "Actualizando…" : "Actualizar"}</button>
+        {abierto && (
+          <div className="fb-pop" role="dialog" aria-label="Más filtros">
+            <div className="fb-g2">
+              {avanzados.map(({ clave, etiqueta, vacio }) => (
+                <MultiSelect key={clave} etiqueta={etiqueta} vacio={vacio} opciones={opcionesPor(clave)} seleccion={filtros[clave]} onChange={(v) => setFiltros((f) => ({ ...f, [clave]: v }))} />
+              ))}
+            </div>
+            <div className="fb-pie">
+              <span className="nota">Las opciones se ajustan a lo que dejan los otros filtros · {entero(visibles)} de {entero(total)} contratos</span>
+              <span className="fb-acc">
+                {extra}
+                <button type="button" className="btn" disabled={!activos.length} onClick={() => setFiltros(SIN_FILTROS)}>Limpiar</button>
+                <button type="button" className="btn btn-primary" onClick={() => setAbierto(false)}>Listo</button>
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+      {activos.length > 0 && (
+        <div className="fb-act" aria-label="Filtros activos">
+          <span className="field-label" style={{ margin: 0 }}>Activos</span>
+          {activos.map(({ clave, etiqueta, v }) => (
+            <span key={clave + v} className="fb-chip">{etiqueta}: <b>{v}</b>
+              <button type="button" aria-label={`Quitar ${etiqueta} ${v}`} onClick={() => setFiltros((f) => quitarValor(f, clave, v))}>✕</button>
+            </span>
+          ))}
+          <button type="button" className="fb-link" onClick={() => setFiltros(SIN_FILTROS)}>Limpiar todo</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -198,46 +275,20 @@ export default function ResumenGlobal({ esAdmin }) {
       {avisoFuente && <div className="aviso" role="alert" style={{ color: "var(--amber)" }}>⚠️ {avisoFuente}</div>}
       {aviso && <div className="nota" onClick={() => setAviso("")}>{aviso}</div>}
       {!cargando && !error && rows.length === 0 && (
-        <div className="aviso">La tabla <b>{origen === "universal_contratos" ? "universal_contratos" : "servicios"}</b> de Supabase está vacía.{esAdmin && origen === "servicios" ? " Usa «Cargar Excel/CSV a Supabase» en el panel de filtros para subir tu información." : " Carga la información en Supabase y pulsa «Actualizar datos»."}</div>
+        <div className="aviso">La tabla <b>{origen === "universal_contratos" ? "universal_contratos" : "servicios"}</b> de Supabase está vacía.{esAdmin && origen === "servicios" ? " Usa «Cargar Excel/CSV» en «Más filtros» para subir tu información." : " Carga la información en Supabase y pulsa «Actualizar datos»."}</div>
       )}
 
-      <div className="rg">
-        {/* ============ Panel de controles ============ */}
-        <aside className="panel">
-          <div className="panel-tit">Filtros</div>
-          <div className="field">
-            <span className="field-label">Periodo fiscal</span>
-            <Segmentado opciones={[...anios.map(String), "Todos"]} valor={periodo ?? "Todos"} onChange={setPeriodo} />
-          </div>
-          {FILTROS.map(({ clave, etiqueta, vacio }) => (
-            <MultiSelect
-              key={clave}
-              etiqueta={etiqueta}
-              vacio={vacio}
-              opciones={opcionesPor(clave)}
-              seleccion={filtros[clave]}
-              onChange={(v) => setFiltros((f) => ({ ...f, [clave]: v }))}
-            />
-          ))}
-          {hayFiltros && <button className="btn btn-block" onClick={() => setFiltros(SIN_FILTROS)}>🧹 Limpiar filtros</button>}
+      <FiltrosBarra
+        anios={anios} periodo={periodo} setPeriodo={setPeriodo} filtros={filtros} setFiltros={setFiltros} opcionesPor={opcionesPor}
+        total={dfPeriodo.length} visibles={df.length} onActualizar={() => { cargar(); setActualizaciones((n) => n + 1); }} cargando={cargando}
+        onCsv={() => descargarCsv(df)} hayDatos={df.length > 0}
+        extra={esAdmin && origen === "servicios" ? <button type="button" className="btn" onClick={() => { setImportando(true); }}>⬆ Cargar Excel/CSV</button> : null}
+      />
+      <div className="fb-resumen" aria-label="Resumen de la vista">
+        {resumenChips.map(([i, v, e]) => <span key={e}><span aria-hidden="true">{i}</span> <b>{v}</b> {e}</span>)}
+      </div>
 
-          <div className="panel-tit">Resumen</div>
-          <div className="chips">
-            {resumenChips.map(([i, v, e]) => (
-              <div className="chip" key={e}>
-                <span className="chip-ico">{i}</span>
-                <div><div className="chip-val">{v}</div><div className="chip-lbl">{e}</div></div>
-              </div>
-            ))}
-          </div>
-
-          <button className="btn btn-primary btn-block" onClick={() => { cargar(); setActualizaciones((n) => n + 1); }} disabled={cargando}>
-            🔄 {cargando ? "Actualizando…" : "Actualizar datos"}
-          </button>
-          <button className="btn btn-block" onClick={() => descargarCsv(df)} disabled={!df.length}>⬇️ Exportar vista (CSV)</button>
-          {esAdmin && origen === "servicios" && <button className="btn btn-block" onClick={() => setImportando(true)}>⬆️ Cargar Excel/CSV a Supabase</button>}
-        </aside>
-
+      <div className="rg rg-full">
         {/* ============ Tablero ============ */}
         <div className="rg-main">
           <div key={firma} style={{ display: "grid", gap: 16 }}>
