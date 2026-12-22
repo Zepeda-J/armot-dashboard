@@ -92,6 +92,7 @@ router.put("/usuarios/:usuario", async (req, res, next) => {
 router.post("/usuarios/:usuario/password", async (req, res, next) => {
   try {
     const nombre = req.params.usuario;
+    if (nombre === req.usuario.usuario) return res.status(400).json({ error: "Para cambiar tu propia contraseña usa «Mi perfil» (clic en tu nombre del menú)." });
     if (!(await query("select 1 from usuarios where usuario = $1", [nombre])).rows[0]) return res.status(404).json({ error: "Usuario no encontrado." });
     const nueva = req.body?.password ? String(req.body.password) : S.passwordTemporal();
     const mal = S.validarPassword(nueva);
