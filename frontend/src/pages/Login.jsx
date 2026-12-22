@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, guardarSesion } from "../api";
+import Recuperar from "../components/Recuperar";
 
 const CELDAS = (() => {
   // Mosaico determinista (mismo resultado en cada carga).
@@ -22,11 +23,11 @@ export default function Login({ onLogin }) {
   const [fase, setFase] = useState("idle"); // idle | load | ok | err
   const [lento, setLento] = useState(false);
   const montado = useRef(true);
+  // Si se llega desde el enlace del correo (?restablecer=TOKEN) se abre directo el formulario de contraseña nueva.
+  const tokenUrl = useMemo(() => new URLSearchParams(window.location.search).get("restablecer") || "", []);
+  const [modo, setModo] = useState(tokenUrl ? "restablecer" : "login");
 
   useEffect(() => () => { montado.current = false; }, []);
-
-  // Despierta el backend en cuanto se abre la pantalla de login.
-  useEffect(() => { api.despertar(); }, []);
 
   // Si el servidor tarda (Render puede estar dormido), se avisa en vez de dejar al usuario esperando a ciegas.
   useEffect(() => {
@@ -40,27 +41,16 @@ export default function Login({ onLogin }) {
     if (fase === "load" || fase === "ok") return;
     setError("");
     setFase("load");
-    const INTENTOS = 4;
-    for (let i = 1; i <= INTENTOS; i++) {
-      try {
-        const d = await api.login(usuario.trim(), password);
-        guardarSesion(d.token, d.usuario, d.rol);
-        setFase("ok");
-        await new Promise((r) => setTimeout(r, 650)); // deja ver la palomita
-        onLogin({ usuario: d.usuario, rol: d.rol });
-        return;
-      } catch (err) {
-        if (!montado.current) return;
-        const sinConexion = err.message === "Failed to fetch";
-        if (sinConexion && i < INTENTOS) {
-          await new Promise((r) => setTimeout(r, 10000)); // espera a que Render termine de despertar
-          if (!montado.current) return;
-          continue;
-        }
-        setError(sinConexion ? "No se pudo conectar con el servidor. Inténtalo de nuevo en un momento." : err.message || "No se pudo iniciar sesión.");
-        setFase("err");
-        return;
-      }
+    try {
+      const d = await api.login(usuario.trim(), password);
+      guardarSesion(d.token, d.usuario, d.rol);
+      setFase("ok");
+      await new Promise((r) => setTimeout(r, 650)); // deja ver la palomita
+      onLogin({ usuario: d.usuario, rol: d.rol, perfil: d });
+    } catch (err) {
+      if (!montado.current) return;
+      setError(err.message === "Failed to fetch" ? "No se pudo conectar con el servidor. Si estaba dormido, espera un minuto e inténtalo de nuevo." : err.message || "No se pudo iniciar sesión.");
+      setFase("err");
     }
   }
 
@@ -79,6 +69,9 @@ export default function Login({ onLogin }) {
       </section>
 
       <section className="lg-side">
+        {modo !== "login" ? (
+          <Recuperar modo={modo} token={tokenUrl} onVolver={() => { setModo("login"); if (tokenUrl) window.history.replaceState({}, "", window.location.pathname); }} />
+        ) : (
         <form className={`lg-form${fase === "err" ? " lg-err" : ""}`} onSubmit={enviar} noValidate={false}>
           <div className="lg-lock" aria-hidden="true">
             <svg width="26" height="26" viewBox="0 0 24 24" {...ICONO}><rect x="4" y="11" width="16" height="10" rx="3" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
@@ -113,8 +106,10 @@ export default function Login({ onLogin }) {
             <svg className="lg-tick" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path pathLength="1" d="M5 13l4 4 10-10" /></svg>
             <span>{etiqueta}</span>
           </button>
+          <button type="button" className="lg-link" onClick={() => setModo("olvide")}>¿Olvidaste tu contraseña?</button>
           <p className="lg-lento" role="status" aria-live="polite">{lento ? "El servidor está despertando; puede tardar hasta un minuto." : ""}</p>
         </form>
+        )}
       </section>
     </div>
   );

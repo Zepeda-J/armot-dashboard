@@ -3,7 +3,8 @@
 const express = require("express");
 const crypto = require("crypto");
 const { query, requireDb } = require("../db/supabase");
-const { requireAuth, requireRole } = require("../middleware/auth");
+const { requireAuth } = require("../middleware/auth");
+const P = require("../lib/permisos");
 
 const router = express.Router();
 
@@ -21,8 +22,20 @@ function tipoDe(req, res, next) {
   next();
 }
 
-const leer = [requireAuth, requireRole("admin", "usuario", "personal"), requireDb, tipoDe];
-const escribir = [requireAuth, requireRole("admin", "usuario"), requireDb, tipoDe];
+// La pestaña (coordinadores | administracion) es el nombre de la ruta; los permisos salen del usuario autenticado.
+const nivel = (n, accion) => (req, res, next) => {
+  const efectivo = req.usuario.permisos;
+  const tab = req.params.ruta;
+  if (!P.puede(efectivo, tab, n) || (accion && !efectivo[tab][accion])) {
+    return res.status(403).json({ error: "No tienes permiso para esta acción." });
+  }
+  next();
+};
+const leer = [requireAuth, requireDb, tipoDe, nivel("lectura")];
+const escribir = [requireAuth, requireDb, tipoDe, nivel("editar")];
+const CAMPOS_DOC = ["nombre", "puesto", "departamento", "estado", "email", "telefono", "nivel_acceso", "foto"];
+const ver = (req, c) => P.campoVisible(req.usuario.permisos, req.params.ruta, c);
+const editable = (req, c) => P.campoEditable(req.usuario.permisos, req.params.ruta, c);
 
 function parseDoc(d) {
   return typeof d === "string" ? JSON.parse(d) : d || {};
@@ -100,16 +113,29 @@ async function guardarFoto(tipo, id, buf) {
   await query("update personal set foto = $1, foto_hash = $2 where tipo = $3 and id = $4", [buf, hash, tipo, id]);
 }
 
-function publico(fila) {
+function publico(fila, req) {
   const d = parseDoc(fila.datos);
-  return { ...d, id: String(fila.id), tieneFoto: Boolean(fila.foto_hash), fotoHash: fila.foto_hash || "" };
+  const salida = { ...d, id: String(fila.id), tieneFoto: Boolean(fila.foto_hash), fotoHash: fila.foto_hash || "" };
+  for (const c of CAMPOS_DOC) {
+    if (c === "foto" || ver(req, c)) continue;
+    delete salida[c]; // campo oculto para este usuario
+  }
+  if (!ver(req, "foto")) { salida.tieneFoto = false; salida.fotoHash = ""; }
+  return salida;
 }
 
 // GET /api/personal/:ruta
 router.get("/:ruta", ...leer, async (req, res, next) => {
   try {
     const r = await query("select id, datos, foto_hash from personal where tipo = $1 order by orden", [req.cfg.tipo]);
-    res.json({ personas: r.rows.map(publico) });
+    const efectivo = req.usuario.permisos[req.params.ruta];
+    res.json({
+      personas: r.rows.map((f) => publico(f, req)),
+      permisos: {
+        editar: efectivo.nivel === "editar", crear: efectivo.crear, eliminar: efectivo.eliminar,
+        campos: Object.fromEntries(CAMPOS_DOC.map((c) => [c, efectivo.campos[c]])),
+      },
+    });
   } catch (e) { next(e); }
 });
 
@@ -127,7 +153,7 @@ router.get("/:ruta/:id/foto", ...leer, async (req, res, next) => {
   try {
     const r = await query("select foto, foto_hash from personal where tipo = $1 and id = $2", [req.cfg.tipo, req.params.id]);
     const f = r.rows[0];
-    if (!f || !f.foto) return res.status(404).end();
+    if (!f || !f.foto || !ver(req, "foto")) return res.status(404).end();
     const png = f.foto.slice(0, 4).toString("hex") === "89504e47";
     res.set({ "Content-Type": png ? "image/png" : "image/jpeg", "Cache-Control": "private, max-age=300", ETag: f.foto_hash || "" });
     res.send(f.foto);
@@ -135,9 +161,15 @@ router.get("/:ruta/:id/foto", ...leer, async (req, res, next) => {
 });
 
 // POST /api/personal/:ruta  — alta
-router.post("/:ruta", ...escribir, async (req, res, next) => {
+router.post("/:ruta", ...escribir, nivel("editar", "crear"), async (req, res, next) => {
   try {
-    const b = req.body || {};
+    const bruto = req.body || {};
+    // Solo se toman los campos que este usuario puede editar.
+    const b = { id: bruto.id };
+    for (const c of CAMPOS_DOC) if (editable(req, c)) b[c === "foto" ? "fotoBase64" : c] = bruto[c === "foto" ? "fotoBase64" : c];
+    if (!editable(req, "nombre") || (req.params.ruta === "administracion" && !editable(req, "puesto"))) {
+      return res.status(403).json({ error: "No tienes permiso para capturar los campos obligatorios." });
+    }
     const nombre = limpiarTexto(b.nombre);
     const puesto = limpiarTexto(b.puesto);
     if (!nombre) return res.status(400).json({ error: "El nombre es obligatorio." });
@@ -178,10 +210,16 @@ router.post("/:ruta", ...escribir, async (req, res, next) => {
 // PUT /api/personal/:ruta/:id  — edición (conserva los demás campos del documento: servicios, proyectos, habilidades…)
 router.put("/:ruta/:id", ...escribir, async (req, res, next) => {
   try {
-    const b = req.body || {};
     const r = await query("select datos from personal where tipo = $1 and id = $2", [req.cfg.tipo, req.params.id]);
     if (!r.rows[0]) return res.status(404).json({ error: "La credencial ya no existe." });
     const actual = parseDoc(r.rows[0].datos);
+    // Los campos no editables conservan su valor actual.
+    const bruto = req.body || {};
+    const b = { motivo: bruto.motivo };
+    for (const c of CAMPOS_DOC) {
+      const k = c === "foto" ? "fotoBase64" : c;
+      b[k] = editable(req, c) ? bruto[k] : c === "foto" ? undefined : actual[c];
+    }
 
     const nombre = limpiarTexto(b.nombre);
     if (!nombre) return res.status(400).json({ error: "El nombre es obligatorio." });
@@ -210,7 +248,7 @@ router.put("/:ruta/:id", ...escribir, async (req, res, next) => {
 });
 
 // DELETE /api/personal/:ruta/:id
-router.delete("/:ruta/:id", ...escribir, async (req, res, next) => {
+router.delete("/:ruta/:id", ...escribir, nivel("editar", "eliminar"), async (req, res, next) => {
   try {
     const r = await query("delete from personal where tipo = $1 and id = $2", [req.cfg.tipo, req.params.id]);
     if (!r.rowCount) return res.status(404).json({ error: "La credencial ya no existe." });

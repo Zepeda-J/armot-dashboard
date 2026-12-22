@@ -31,3 +31,17 @@ solo el backend, que entra con el usuario de `DATABASE_URL`.
 ## Pendientes de seguridad
 - Tu `.env` local tiene `JWT_SECRET=cambia_este_secreto...`: no lo uses en Render.
 - No subas `.env`, `data/` ni `secrets/` (ya van en `.gitignore`).
+
+## Recuperación de contraseña por correo y permisos por usuario
+
+El backend crea solo las tablas/columnas nuevas al arrancar (correo, permisos, tokens); no hay SQL que correr.
+
+Variables nuevas en Render (Environment):
+
+| Variable | Valor |
+|---|---|
+| `RESEND_API_KEY` | Llave de https://resend.com (API Keys) |
+| `MAIL_FROM` | Remitente, p. ej. `Armot <no-reply@tudominio.com>`. Con el remitente de pruebas `onboarding@resend.dev` Resend solo entrega al correo dueño de la cuenta; para escribirle a cualquier usuario hay que verificar un dominio en Resend. |
+| `APP_URL` | `https://zepeda-j.github.io/armot-dashboard/` (el enlace del correo abre esta dirección) |
+
+Flujo: cada usuario abre «Mi perfil» (clic en su nombre del menú lateral), escribe su correo y lo confirma con un código de 6 dígitos. Después puede usar «¿Olvidaste tu contraseña?» en el login. El administrador gestiona usuarios y permisos en la pestaña «Usuarios y permisos».

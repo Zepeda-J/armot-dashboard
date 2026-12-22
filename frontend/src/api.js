@@ -4,26 +4,9 @@ function obtenerToken() {
   return localStorage.getItem("armot_token");
 }
 
-const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// Reintenta solo ante fallas de red (p. ej. un microcorte del celular). Únicamente en consultas (GET):
-// reintentar un POST/PUT/DELETE podría duplicar o repetir cambios si la primera petición sí llegó al servidor.
-async function pedir(url, opciones) {
-  const esConsulta = !opciones.method || opciones.method.toUpperCase() === "GET";
-  const pausas = esConsulta ? [1500, 3000, 6000] : [];
-  for (let i = 0; ; i++) {
-    try {
-      return await fetch(url, opciones);
-    } catch (err) {
-      if (i >= pausas.length) throw err;
-      await esperar(pausas[i]);
-    }
-  }
-}
-
 async function solicitud(ruta, opciones = {}) {
   const token = obtenerToken();
-  const respuesta = await pedir(`${API_URL}${ruta}`, {
+  const respuesta = await fetch(`${API_URL}${ruta}`, {
     ...opciones,
     headers: {
       "Content-Type": "application/json",
@@ -32,7 +15,7 @@ async function solicitud(ruta, opciones = {}) {
     },
   });
 
-  if (respuesta.status === 401) {
+  if (respuesta.status === 401 && !ruta.startsWith("/auth/login")) {
     localStorage.removeItem("armot_token");
     localStorage.removeItem("armot_usuario");
     window.location.reload();
@@ -51,7 +34,23 @@ const json = (metodo, cuerpo) => ({ method: metodo, body: JSON.stringify(cuerpo)
 export const api = {
   login: (usuario, password) => solicitud("/auth/login", json("POST", { usuario, password })),
   me: () => solicitud("/auth/me"),
-  despertar: () => fetch(`${API_URL}/health`).then((r) => r.ok).catch(() => false),
+  olvidePassword: (dato) => solicitud("/auth/olvide", json("POST", { dato })),
+  restablecerPassword: (token, password) => solicitud("/auth/restablecer", json("POST", { token, password })),
+  cambiarPassword: (actual, nueva) => solicitud("/auth/cambiar-password", json("POST", { actual, nueva })),
+  solicitarCorreo: (correo) => solicitud("/auth/correo/solicitar", json("POST", { correo })),
+  confirmarCorreo: (codigo) => solicitud("/auth/correo/confirmar", json("POST", { codigo })),
+
+  // --- Administración (solo admin) ---
+  adminCatalogo: () => solicitud("/admin/catalogo"),
+  adminUsuarios: () => solicitud("/admin/usuarios"),
+  adminCrearUsuario: (d) => solicitud("/admin/usuarios", json("POST", d)),
+  adminEditarUsuario: (u, d) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}`, json("PUT", d)),
+  adminEliminarUsuario: (u) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}`, { method: "DELETE" }),
+  adminPassword: (u, password) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}/password`, json("POST", { password })),
+  adminEnviarReset: (u) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}/enviar-reset`, { method: "POST" }),
+  adminPermisos: (u) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}/permisos`),
+  adminGuardarPermisos: (u, overrides) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}/permisos`, json("PUT", { overrides })),
+  adminRestablecerPermisos: (u) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}/permisos`, { method: "DELETE" }),
   obtenerServicios: () => solicitud("/servicios"),
   importarServicios: (filas, modo) => solicitud("/servicios/importar", json("POST", { filas, modo })),
   preguntarIA: (pregunta, historial = []) => solicitud("/ai/chat", json("POST", { pregunta, historial })),
@@ -75,13 +74,17 @@ export const api = {
   eliminarPersona: (ruta, id) => solicitud(`/personal/${ruta}/${encodeURIComponent(id)}`, { method: "DELETE" }),
   async fotoPersona(ruta, id) {
     const token = obtenerToken();
-    const r = await pedir(`${API_URL}/personal/${ruta}/${encodeURIComponent(id)}/foto`, {
+    const r = await fetch(`${API_URL}/personal/${ruta}/${encodeURIComponent(id)}/foto`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!r.ok) return null;
     return r.blob();
   },
 };
+
+export function guardarToken(token) {
+  localStorage.setItem("armot_token", token);
+}
 
 export function guardarSesion(token, usuario, rol) {
   localStorage.setItem("armot_token", token);

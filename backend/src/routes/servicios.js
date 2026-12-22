@@ -1,17 +1,23 @@
 const express = require("express");
 const { getPool, requireDb } = require("../db/supabase");
 const { obtenerFilas } = require("../db/fuenteServicios");
-const { requireAuth, requireRole } = require("../middleware/auth");
+const { requireAuth, requireRole, requireTab } = require("../middleware/auth");
+const P = require("../lib/permisos");
 
 const router = express.Router();
 
 // GET /api/servicios — todas las filas del reporte (tabla universal_contratos de Supabase; ver db/fuenteServicios.js).
 // Los filtros, KPIs y gráficas se calculan en el frontend para que respondan
 // en tiempo real al mover cualquier control (igual que el tablero de Streamlit).
-router.get("/", requireAuth, requireRole("admin", "usuario"), requireDb, async (req, res, next) => {
+router.get("/", requireAuth, requireTab(["resumen", "contratos"]), requireDb, async (req, res, next) => {
   try {
     const { filas, origen, fuente, aviso } = await obtenerFilas();
-    res.json({ filas, origen, fuente, aviso, actualizado: new Date().toISOString() });
+    // Columnas ocultas: se quitan las que el usuario no puede ver en ninguna de las dos pestañas que usan estos datos.
+    const permisos = req.usuario.permisos;
+    const ocultas = P.CATALOGO.resumen.campos.map((c) => c.n).filter((n) =>
+      !["resumen", "contratos"].some((t) => P.puede(permisos, t) && P.campoVisible(permisos, t, n)));
+    const salida = ocultas.length ? filas.map((f) => { const g = { ...f }; for (const n of ocultas) delete g[n]; return g; }) : filas;
+    res.json({ filas: salida, origen, fuente, aviso, actualizado: new Date().toISOString() });
   } catch (e) { next(e); }
 });
 
