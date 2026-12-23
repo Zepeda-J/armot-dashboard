@@ -104,7 +104,7 @@ Pregunta del usuario: ${pregunta}`;
 // Si el principal falla y hay GEMINI_API_KEY, se usa Gemini como respaldo.
 // ---------------------------------------------------------------------------
 const PROVEEDORES_OPENAI = {
-  groq: { url: "https://api.groq.com/openai/v1/chat/completions", modelo: "llama-3.3-70b-versatile", json: true },
+  groq: { url: "https://api.groq.com/openai/v1/chat/completions", modelo: "openai/gpt-oss-120b", json: true },
   openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", modelo: "meta-llama/llama-3.3-70b-instruct:free" },
   mistral: { url: "https://api.mistral.ai/v1/chat/completions", modelo: "mistral-small-latest", json: true },
 };
@@ -112,6 +112,33 @@ const PROVEEDORES_OPENAI = {
 const REINTENTABLES = new Set([408, 429, 500, 502, 503, 504]);
 const ESPERAS_MS = [1000, 2500]; // hasta 3 intentos por proveedor
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Versión reducida del prompt para proveedores con límite bajo de tokens (p. ej. plan gratuito de Groq).
+// Conserva instrucciones, totales y la pregunta; recorta las filas de cada bloque de datos.
+const MAX_CARACTERES_COMPACTO = 14000;
+function compactar(prompt) {
+  const marca = "--- VALORES DISPONIBLES";
+  const fin = "--- PREGUNTA A RESPONDER ---";
+  const i = prompt.indexOf(marca);
+  const j = prompt.lastIndexOf(fin);
+  if (i < 0 || j < 0 || prompt.length <= MAX_CARACTERES_COMPACTO) return prompt;
+  const cabeza = prompt.slice(0, i);
+  const cola = prompt.slice(j);
+  const bloques = prompt.slice(i, j).split(/\n(?=---|POR |[A-ZÁÉÍÓÚ]{5,}[^\n]*—)/);
+  const cuota = Math.max(300, Math.floor((MAX_CARACTERES_COMPACTO - cabeza.length - cola.length) / bloques.length));
+  const recortar = (b) => (b.length <= cuota ? b : `${b.slice(0, cuota).replace(/\n[^\n]*$/, "")}\n(lista recortada)`);
+  return `${cabeza}AVISO: el contexto está recortado. Si falta un dato, dilo y no lo estimes.\n${bloques.map(recortar).join("\n")}\n${cola}`;
+}
+
+// Mensaje para el usuario según el motivo real del fallo.
+function explicarFallo(estado) {
+  if (estado === 401 || estado === 403) return "El proveedor de IA rechazó la llave (API key). Avisa al administrador.";
+  if (estado === 404) return "El modelo de IA configurado ya no existe. Avisa al administrador (AI_MODEL o GEMINI_MODEL).";
+  if (estado === 413) return "La consulta excede el límite de tamaño del plan de IA. Avisa al administrador.";
+  if (estado === 429) return "Se alcanzó el límite de uso de la IA. Intenta de nuevo en un minuto.";
+  if (!estado || REINTENTABLES.has(estado)) return "La IA está saturada o no respondió a tiempo. Intenta de nuevo en unos segundos.";
+  return `No se pudo obtener respuesta de la IA (error ${estado}). Avisa al administrador.`;
+}
 
 class ErrorProveedor extends Error {
   constructor(mensaje, estado) {
@@ -242,26 +269,29 @@ router.post("/chat", requireAuth, requireRole("admin", "usuario"), async (req, r
       error: e.status === 503 ? e.message : "No se pudieron leer los datos para armar la respuesta. Avisa al administrador.",
     });
   }
-  let saturado = false;
+  let estadoFallo;
 
   for (const prov of proveedores) {
     try {
-      const texto = await conReintentos(prov.nombre, () => prov.ejecutar(prompt));
+      let texto;
+      try {
+        texto = await conReintentos(prov.nombre, () => prov.ejecutar(prompt));
+      } catch (e) {
+        if (e.estado !== 413) throw e;
+        texto = await conReintentos(prov.nombre, () => prov.ejecutar(compactar(prompt)));
+      }
       if (!texto) {
         return res.json({ respuesta: "La IA recibió los datos pero no generó texto. Intenta reformular tu pregunta.", graficas: [] });
       }
       return res.json(interpretarSalida(texto, filas));
     } catch (e) {
-      if (!e.estado || REINTENTABLES.has(e.estado)) saturado = true;
+      estadoFallo = e.estado;
       console.error(`[IA:${prov.nombre}] sin respuesta, ${proveedores.at(-1) === prov ? "no hay más respaldos." : "probando el respaldo…"}`);
     }
   }
 
-  res.status(saturado ? 503 : 502).json({
-    error: saturado
-      ? "La IA está saturada en este momento. Intenta de nuevo en unos segundos."
-      : "No se pudo obtener respuesta de la IA. Avisa al administrador (revisa la terminal del backend).",
-  });
+  const temporal = !estadoFallo || REINTENTABLES.has(estadoFallo);
+  res.status(temporal ? 503 : 502).json({ error: explicarFallo(estadoFallo) });
 });
 
 module.exports = router;

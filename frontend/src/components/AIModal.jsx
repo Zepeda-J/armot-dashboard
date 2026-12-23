@@ -103,6 +103,11 @@ export default function AIModal({ mensajes, pensando, onEnviar, onNueva, onClose
               <div key={i} ref={i === mensajes.length - 1 ? ultimaRespRef : null} className={`ia-burbuja assistant ${m.error ? "error" : ""}`}>
                 <Markdown texto={m.content} />
                 {m.graficas?.length > 0 && <div className="ia-graficas">{m.graficas.map((g, j) => <GraficaIA key={j} g={g} />)}</div>}
+                {m.error && i === mensajes.length - 1 && mensajes[i - 1]?.role === "user" && (
+                  <div className="ia-seg">
+                    <button type="button" disabled={pensando} onClick={() => onEnviar(mensajes[i - 1].content)}>Reintentar</button>
+                  </div>
+                )}
                 {!m.error && (
                   <div className="ia-acc">
                     <button type="button" className="ia-mini" onClick={() => copiar(m.content)} aria-label="Copiar respuesta" title="Copiar respuesta">
