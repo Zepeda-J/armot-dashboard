@@ -40,6 +40,9 @@ export const api = {
   solicitarCorreo: (correo) => solicitud("/auth/correo/solicitar", json("POST", { correo })),
   confirmarCorreo: (codigo) => solicitud("/auth/correo/confirmar", json("POST", { codigo })),
 
+  unidades: () => solicitud("/unidades"),
+  importarUnidades: (filas, modo) => solicitud("/unidades/importar", json("POST", { filas, modo })),
+
   // --- Administración (solo admin) ---
   adminCatalogo: () => solicitud("/admin/catalogo"),
   adminUsuarios: () => solicitud("/admin/usuarios"),

@@ -8,6 +8,7 @@ import Personal from "./tabs/Personal";
 import Tablero from "./tabs/Tablero";
 import OrganigramaOperacional from "./tabs/OrganigramaOperacional";
 import PanelUsuarios from "./tabs/PanelUsuarios";
+import MapaUnidades from "./tabs/MapaUnidades";
 import PerfilModal from "./components/PerfilModal";
 import { api, obtenerSesion, cerrarSesion } from "./api";
 import { aplicarTema, temaInicial } from "./lib/tema";
@@ -22,6 +23,7 @@ const TODAS = [
   { id: "facturacion", etiqueta: "Seguimiento de facturación" },
   { id: "acuerdos", etiqueta: "Acuerdos" },
   { id: "organigrama", etiqueta: "Organigrama Operacional" },
+  { id: "unidades", etiqueta: "Mapa de unidades" },
 ];
 const TEMAS = [
   { id: "light", nombre: "Tema claro", icono: "☀" },
@@ -39,6 +41,7 @@ const ICONOS_SECCION = {
   administracion: <svg {...SVG}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V4h6v3M3 13h18" /></svg>,
   facturacion: <svg {...SVG}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>,
   acuerdos: <svg {...SVG}><path d="M8 12l3 3 5-6M4 4h16v16H4z" /></svg>,
+  unidades: <svg {...SVG}><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>,
   usuarios: <svg {...SVG}><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>,
   organigrama: <svg {...SVG}><rect x="9" y="3" width="6" height="5" rx="1" /><rect x="3" y="16" width="6" height="5" rx="1" /><rect x="15" y="16" width="6" height="5" rx="1" /><path d="M12 8v4M6 16v-4h12v4" /></svg>,
 };
@@ -196,6 +199,7 @@ export default function App() {
         {actual === "facturacion" && <Tablero clave="facturacion" />}
         {actual === "acuerdos" && <Tablero clave="acuerdos" />}
         {actual === "organigrama" && <OrganigramaOperacional soloLectura={soloLecturaEn("organigrama")} />}
+        {actual === "unidades" && <MapaUnidades esAdmin={esAdmin} />}
         {actual === "usuarios" && esAdmin && <PanelUsuarios yo={sesion.usuario} />}
       </main>
 

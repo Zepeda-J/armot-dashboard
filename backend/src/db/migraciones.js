@@ -26,6 +26,17 @@ const PASOS = [
      actualizado_por text,
      actualizado_en timestamptz not null default now()
    )`,
+  `create table if not exists unidades_medicas (
+     clave text primary key,
+     denominacion text not null,
+     region text not null default '',
+     latitud double precision not null,
+     longitud double precision not null,
+     enlace text not null default '',
+     es_hospital boolean not null default false,
+     actualizado_en timestamptz not null default now()
+   )`,
+  "alter table unidades_medicas enable row level security",
   "alter table tokens_correo enable row level security",
   "alter table permisos_usuario enable row level security",
 ];
