@@ -10,6 +10,7 @@ const tablerosRoutes = require("./routes/tableros");
 const personalRoutes = require("./routes/personal");
 const organigramaRoutes = require("./routes/organigrama");
 const adminRoutes = require("./routes/admin");
+const unidadesRoutes = require("./routes/unidades");
 const { configurado: supabaseConfigurado } = require("./db/supabase");
 const { migrar } = require("./db/migraciones");
 
@@ -34,6 +35,7 @@ app.use("/api/tableros", tablerosRoutes);
 app.use("/api/personal", personalRoutes);
 app.use("/api/organigrama", organigramaRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/unidades", unidadesRoutes);
 
 // Manejo genérico de errores no capturados en las rutas.
 app.use((err, req, res, next) => {

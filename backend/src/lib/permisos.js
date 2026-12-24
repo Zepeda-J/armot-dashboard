@@ -30,6 +30,7 @@ const CATALOGO = {
   facturacion: { etiqueta: "Seguimiento de facturación", campos: [], acciones: ["crear", "eliminar"] },
   acuerdos: { etiqueta: "Acuerdos", campos: [], acciones: ["crear", "eliminar"] },
   organigrama: { etiqueta: "Organigrama Operacional", campos: [] },
+  unidades: { etiqueta: "Mapa de unidades y rutas", campos: [], soloLectura: true },
 };
 
 function registrarTableros(TABLEROS) {

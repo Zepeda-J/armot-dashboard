@@ -655,3 +655,58 @@ button.user-box:focus-visible { outline: 2px solid var(--blue); outline-offset: 
   .app > .sidebar { z-index: 140; top: 0; bottom: 0; left: 0; height: auto; max-height: none; width: min(300px, 86vw); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); pointer-events: none; }
   .app > .sidebar.abierto { z-index: 140; pointer-events: auto; }
 }
+
+/* ===== Mapa de unidades y rutas ===== */
+.osm { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: #dfe6ee; touch-action: none; cursor: grab; user-select: none; }
+.osm:active { cursor: grabbing; }
+.osm-tiles img { position: absolute; max-width: none; pointer-events: none; }
+:root[data-theme="dark"] .osm-tiles, :root[data-theme="cinetico"] .osm-tiles { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9); }
+:root[data-theme="dark"] .osm, :root[data-theme="cinetico"] .osm { background: #1b2230; }
+.osm-ruta { position: absolute; inset: 0; pointer-events: none; }
+.osm-ruta polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.osm-ruta-base { stroke: #fff; stroke-width: 8; opacity: .85; }
+.osm-ruta-linea { stroke: var(--blue); stroke-width: 4.5; }
+.osm-ruta-linea.est { stroke-dasharray: 2 9; }
+.osm-pin { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; padding: 0; border-radius: 50%; border: 2px solid #fff; background: var(--green); box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer; color: #fff; font: 700 .68rem var(--font); display: grid; place-items: center; }
+.osm-pin.hosp { background: var(--blue); }
+.osm-pin.sel { width: 22px; height: 22px; margin: -11px 0 0 -11px; outline: 3px solid color-mix(in srgb, var(--amber) 70%, transparent); z-index: 3; }
+.osm-pin.parada { width: 24px; height: 24px; margin: -12px 0 0 -12px; background: var(--amber); z-index: 4; border-color: #fff; }
+.osm-pin:focus-visible, .osm-cumulo:focus-visible, .osm-ctl button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.osm-cumulo { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 3px solid rgba(255,255,255,.9); background: color-mix(in srgb, var(--blue) 88%, #000); color: #fff; font: 700 .8rem var(--font); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.osm-ctl { position: absolute; top: 10px; right: 10px; display: grid; gap: 4px; z-index: 6; }
+.osm-ctl button { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 1.05rem; cursor: pointer; box-shadow: var(--shadow); }
+.osm-ctl button:disabled { opacity: .4; cursor: not-allowed; }
+.osm-attr { position: absolute; right: 6px; bottom: 4px; font-size: .68rem; background: rgba(255,255,255,.8); color: #333; padding: 1px 6px; border-radius: 6px; z-index: 6; }
+.osm-attr a { color: inherit; }
+
+.mu-grid { display: grid; grid-template-columns: minmax(250px, 22%) minmax(0, 1fr); gap: 16px; align-items: start; }
+.mu-lista { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px; display: grid; gap: 8px; max-height: 920px; overflow: auto; position: sticky; top: 12px; }
+.mu-lista-cab { font-size: .8rem; font-weight: 600; color: var(--muted); }
+.mu-lista ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mu-it { display: flex; gap: 6px; align-items: stretch; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.mu-it.on { border-color: var(--blue); background: var(--tint); }
+.mu-it-b { flex: 1; text-align: left; background: none; border: 0; padding: 8px 10px; cursor: pointer; display: grid; gap: 2px; color: var(--text); font: inherit; min-width: 0; }
+.mu-it-b b { font-size: .8rem; line-height: 1.25; }
+.mu-it-b small, .mu-reg { font-size: .68rem; color: var(--muted); }
+.mu-add { width: 38px; border: 0; border-left: 1px solid var(--border); border-radius: 0 10px 10px 0; background: none; color: var(--blue); font-size: 1.1rem; cursor: pointer; }
+.mu-add.on { background: var(--amber); color: #fff; }
+.mu-der { display: grid; gap: 12px; min-width: 0; }
+.mu-leyenda { display: flex; gap: 16px; flex-wrap: wrap; font-size: .76rem; color: var(--muted); }
+.mu-leyenda i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--green); margin-right: 5px; vertical-align: -1px; }
+.mu-leyenda i.hosp { background: var(--blue); } .mu-leyenda i.p { background: var(--amber); }
+.mu-det { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+.mu-det h3 { margin: 2px 0; font-size: 1rem; }
+.mu-det small { color: var(--muted); }
+.mu-det-acc, .mu-ruta-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+.mu-ruta { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.mu-ruta-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.mu-ruta-cab h3 { margin: 0; font-size: 1rem; }
+.mu-paradas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mu-paradas li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; }
+.mu-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--amber); color: #fff; font-weight: 700; font-size: .8rem; display: grid; place-items: center; }
+.mu-pn { flex: 1; display: grid; min-width: 0; }
+.mu-pn b { font-size: .82rem; } .mu-pn small { color: var(--muted); font-size: .72rem; }
+.mu-resumen { display: flex; gap: 12px; flex-wrap: wrap; }
+.mu-kpi { flex: 1 1 130px; background: var(--tint); border-radius: 12px; padding: 10px 14px; display: grid; }
+.mu-kpi span { font-size: .72rem; color: var(--muted); } .mu-kpi b { font-size: 1.25rem; }
+@media (max-width: 1000px) { .mu-grid { grid-template-columns: 1fr; } .mu-lista { position: static; max-height: 320px; order: 2; } }
