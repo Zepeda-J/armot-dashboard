@@ -3,6 +3,7 @@ import { api } from "../api";
 import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import MapaOSM from "../components/MapaOSM";
+import MapasEstados from "../components/MapasEstados";
 import { compararPlanes } from "../lib/planEquipos";
 import { calcularRuta, conDistancia, enlaceGoogleRuta, fmtKm, fmtTiempo, horario, leerArchivoUnidades, optimizarOrden, textoRuta } from "../lib/unidades";
 import "./mapa-unidades.css";
@@ -534,6 +535,8 @@ export default function MapaUnidades({ esAdmin }) {
           </div>
         </div>
       )}
+
+      {estado.unidades.length > 0 && <MapasEstados unidades={estado.unidades} />}
 
       {carga && <CargaUnidades onCerrar={() => setCarga(false)} onListo={(m) => { setAviso(m); cargar(); }} />}
       {editando && <EditarUnidad unidad={editando} onCerrar={() => setEditando(null)} onGuardado={(r) => { setAviso(r?.fueraDeMexico ? "Unidad actualizada, pero sus coordenadas quedaron fuera de México: revísalas." : "Unidad actualizada."); setSel(null); cargar(); }} onEliminado={() => { setAviso("Unidad eliminada."); setSel(null); setParadas((ps) => ps.filter((p) => p.clave !== editando.clave)); cargar(); }} />}
