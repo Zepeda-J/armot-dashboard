@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 export default function MultiSelect({ etiqueta, opciones, seleccion, onChange, vacio = "Todos" }) {
   const [abierto, setAbierto] = useState(false);
   const ref = useRef(null);
+  const [filtro, setFiltro] = useState("");
+  const sin = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
   useEffect(() => {
     function cerrar(e) {
@@ -28,7 +30,9 @@ export default function MultiSelect({ etiqueta, opciones, seleccion, onChange, v
       {abierto && (
         <div className="ms-pop" role="listbox">
           {opciones.length === 0 && <div className="ms-empty">Sin opciones</div>}
-          {opciones.map((o) => (
+          {opciones.length > 8 && <input className="input" placeholder="Escribe para filtrar" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label={`Filtrar ${etiqueta}`} />}
+          {seleccion.length > 0 && <button type="button" className="fb-link" onClick={() => onChange([])}>Quitar selección</button>}
+          {opciones.filter((o) => sin(o).includes(sin(filtro))).map((o) => (
             <label key={o} className="ms-opt">
               <input type="checkbox" checked={seleccion.includes(o)} onChange={() => alternar(o)} />
               {o}

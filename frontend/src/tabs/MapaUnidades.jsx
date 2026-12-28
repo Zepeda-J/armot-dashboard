@@ -4,6 +4,8 @@ import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import { conDomicilios } from "../lib/domicilios";
 import MapaOSM from "../components/MapaOSM";
+import MultiSelect from "../components/MultiSelect";
+import { cargarLimites, ubicar } from "../lib/municipios";
 import MapasEstados from "../components/MapasEstados";
 import { compararPlanes } from "../lib/planEquipos";
 import { calcularRuta, conDistancia, enlaceGoogleRuta, fmtKm, fmtTiempo, horario, leerArchivoUnidades, optimizarOrden, textoRuta } from "../lib/unidades";
@@ -27,10 +29,9 @@ function descargarCsv(nombre, filas) {
 const enMexico = (u) => u.latitud >= 14 && u.latitud <= 33 && u.longitud >= -119 && u.longitud <= -86;
 
 function bajarPlantilla() {
-  descargarCsv("plantilla-unidades.csv", [
-    ["CLAVE", "DENOMINACION", "REGION", "LATITUD", "LONGITUD", "Google_Maps_Link", "Es_Hospital", "Domicilio", "Operarios"],
-    ["U001", "CENTRO DE SALUD EJEMPLO", "CDMX", 19.4326, -99.1332, "https://maps.google.com/?q=19.4326,-99.1332", "NO", "", 3],
-    ["U002", "HOSPITAL GENERAL EJEMPLO", "CDMX", 19.3910, -99.2837, "", "SI", "", 12],
+    descargarCsv("plantilla-unidades.csv", [
+    ["CLUES", "NOMBRE Y/O DENOMINACIÓN DE LA UNIDAD", "Estado", "Municipio", "Operarios", "Latitud", "Longitud", "Hora de apertura", "Hora de Cierre"],
+    ["MCIMB000016", "CSU ACAMBAY", "Estado de Mexico", "ACAMBAY DE RUIZ CASTAÑEDA", 4, 19.9547483, -99.8429803, "08:00", "22:00"],
   ]);
 }
 
@@ -150,7 +151,8 @@ function hojaDeRuta(w, paradas, ruta, hor, enlace, nombre) {
 export default function MapaUnidades({ esAdmin }) {
   const [estado, setEstado] = useState({ cargando: true, error: "", unidades: [] });
   const [busqueda, setBusqueda] = useState("");
-  const [region, setRegion] = useState("TODAS");
+  const [municipios, setMunicipios] = useState([]);
+  const [limites, setLimites] = useState([]);
   const [soloHosp, setSoloHosp] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [sel, setSel] = useState(null);
@@ -183,14 +185,28 @@ export default function MapaUnidades({ esAdmin }) {
   };
   useEffect(cargar, []);
 
-  const regiones = useMemo(() => ["TODAS", ...[...new Set(estado.unidades.map((u) => u.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"))], [estado.unidades]);
+  useEffect(() => {
+    if (estado.unidades.length) cargarLimites(estado.unidades).then(setLimites).catch((e) => setAviso(e.message));
+  }, [estado.unidades]);
+  // El municipio sale de las coordenadas; si caen fuera de todo límite, se usa el capturado en el Excel.
+  const unidades = useMemo(() => estado.unidades.map((u) => {
+    const m = ubicar(limites, u);
+    return { ...u, municipio: m?.n || u.region || "Sin municipio", estadoGeo: m?.estado || "" };
+  }), [estado.unidades, limites]);
+  const opcionesMun = useMemo(() => [...new Set(unidades.map((u) => u.municipio))].sort((a, b) => a.localeCompare(b, "es")), [unidades]);
   const filtradas = useMemo(() => {
     const q = norm(busqueda);
-    let l = estado.unidades.filter((u) => (region === "TODAS" || u.region === region) && (!soloHosp || u.esHospital) && (!q || norm(`${u.denominacion} ${u.clave} ${u.region}`).includes(q)));
+    const palabras = q.split(/\s+/).filter(Boolean);
+    let l = unidades.filter((u) => {
+      if (municipios.length && !municipios.includes(u.municipio)) return false;
+      if (soloHosp && !u.esHospital) return false;
+      const t = norm(`${u.clave} ${u.denominacion} ${u.estadoGeo} ${u.municipio} ${u.region} ${u.domicilio || ""}`);
+      return palabras.every((p) => t.includes(p));
+    });
     if (centro) l = conDistancia(centro, l).filter((u) => u.km <= radio).sort((a, b) => a.km - b.km);
     return l;
-  }, [estado.unidades, busqueda, region, soloHosp, centro, radio]);
-  useEffect(() => { setPagina(1); setAjuste((n) => n + 1); }, [busqueda, region, soloHosp, centro, radio]);
+  }, [unidades, busqueda, municipios, soloHosp, centro, radio]);
+  useEffect(() => { setPagina(1); setAjuste((n) => n + 1); }, [busqueda, municipios, soloHosp, centro, radio]);
 
   function cercaDeMi() {
     setGeoMsg("");
@@ -327,10 +343,8 @@ export default function MapaUnidades({ esAdmin }) {
         pills={[`📍 ${filtradas.length} de ${estado.unidades.length} unidades`, `🏥 ${hosp} hospitales`, `🧭 ${paradas.length} en ruta`]} />
 
       <div className="toolbar">
-        <input className="input" style={{ maxWidth: 260 }} placeholder="🔎 Buscar unidad o clave…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar unidad" />
-        <select className="select" style={{ maxWidth: 240 }} value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Región">
-          {regiones.map((r) => <option key={r} value={r}>{r === "TODAS" ? "📍 Todas las regiones" : `📍 ${r}`}</option>)}
-        </select>
+        <input className="input" style={{ maxWidth: 260 }} placeholder="Buscar CLUES, unidad o municipio" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar unidad" />
+        <MultiSelect etiqueta="Municipios" opciones={opcionesMun} seleccion={municipios} onChange={setMunicipios} vacio="Todos los municipios" />
         <label className="adm-sw"><input type="checkbox" checked={soloHosp} onChange={(e) => setSoloHosp(e.target.checked)} /> Solo hospitales</label>
         <span className="toolbar-sp" />
         {esAdmin && <button className="btn" onClick={() => setCarga(true)}>⬆️ Cargar unidades</button>}
@@ -373,7 +387,7 @@ export default function MapaUnidades({ esAdmin }) {
                   <button type="button" className="mu-it-b" onClick={() => { setSel(u); }}>
                     <span className="mu-reg">{u.region || "—"}{u.esHospital ? " · 🏥" : ""}{u.km != null ? ` · a ${fmtKm(u.km)}` : ""}</span>
                     <b>{u.denominacion}</b>
-                    <small>{u.clave}</small>
+                    <small>{u.clave} · {u.municipio}</small>
                   </button>
                   <button type="button" className={`mu-add${enRuta(u) ? " on" : ""}`} onClick={() => alternar(u)} aria-pressed={enRuta(u)} title={enRuta(u) ? "Quitar de la ruta" : "Agregar a la ruta"} aria-label={`${enRuta(u) ? "Quitar de" : "Agregar a"} la ruta: ${u.denominacion}`}>{enRuta(u) ? "✓" : "＋"}</button>
                 </li>
@@ -385,7 +399,7 @@ export default function MapaUnidades({ esAdmin }) {
 
           <div className="mu-der">
             <div className="mu-mapa">
-              <MapaOSM puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480} capa={capa}
+              <MapaOSM limites={limites} activos={municipios} puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480} capa={capa}
                 circulo={centro ? { latitud: centro.latitud, longitud: centro.longitud, km: radio } : null} yo={yo} equipos={equiposMapa} onElegir={(u) => setSel(u)} />
               <div className="mu-capas" role="group" aria-label="Tipo de mapa">
                 <button className={capa === "calles" ? "on" : ""} aria-pressed={capa === "calles"} onClick={() => setCapa("calles")}>Mapa</button>
@@ -399,7 +413,7 @@ export default function MapaUnidades({ esAdmin }) {
                 <div>
                   <span className="mu-reg">{sel.region || "—"} · {sel.clave}{sel.esHospital ? " · 🏥 Hospital" : ""}</span>
                   <h3>{sel.denominacion}</h3>
-                  <small>{sel.latitud.toFixed(5)}, {sel.longitud.toFixed(5)}</small>
+                  <small>{ubicar(limites, sel)?.n || sel.region}{sel.apertura ? ` · ${sel.apertura} a ${sel.cierre}` : ""}{sel.operarios != null ? ` · ${sel.operarios} operarios` : ""} · {sel.latitud.toFixed(5)}, {sel.longitud.toFixed(5)}</small>
                 </div>
                 <div className="mu-det-acc">
                   <button className={`btn ${enRuta(sel) ? "" : "btn-primary"}`} onClick={() => alternar(sel)}>{enRuta(sel) ? "✓ En la ruta (quitar)" : "＋ Agregar a la ruta"}</button>

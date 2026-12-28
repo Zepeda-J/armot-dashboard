@@ -4,13 +4,15 @@ import { leerCsv, leerXlsx } from "./importarServicios.js";
 const limpio = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const ALIAS = {
   clave: ["clave", "clues", "id"],
-  denominacion: ["denominacion", "nombre", "unidad"],
+  denominacion: ["denominacion", "nombreyodenominaciondelaunidad", "nombre", "unidad"],
   region: ["region", "municipio", "delegacion"],
   latitud: ["latitud", "lat"],
   longitud: ["longitud", "lon", "lng", "long"],
   enlace: ["googlemapslink", "enlace", "link", "googlemaps"],
   esHospital: ["eshospital", "hospital"],
   domicilio: ["domicilio", "direccion"],
+  apertura: ["horadeapertura", "apertura"],
+  cierre: ["horadecierre", "cierre"],
   operarios: ["operarios", "numerodeoperarios", "cantidaddeoperarios", "nooperarios"],
 };
 const ES_HOSPITAL = /HOSPITAL|GENERAL|MATERNO|ESPECIALIDAD/;
@@ -39,6 +41,8 @@ export function matrizAUnidades(matriz) {
     unidades.push({
       domicilio: col.domicilio >= 0 ? String(f[col.domicilio] ?? "").trim() : "",
       operarios: Number.isInteger(op) && op >= 0 ? op : null,
+      apertura: col.apertura >= 0 ? String(f[col.apertura] ?? "").trim() : "",
+      cierre: col.cierre >= 0 ? String(f[col.cierre] ?? "").trim() : "",
       clave, denominacion, latitud: lat, longitud: lon,
       region: col.region >= 0 ? String(f[col.region] ?? "").trim() : "",
       enlace: col.enlace >= 0 ? String(f[col.enlace] ?? "").trim() : "",
