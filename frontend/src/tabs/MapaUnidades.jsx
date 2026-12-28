@@ -3,7 +3,8 @@ import { api } from "../api";
 import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import MapaOSM from "../components/MapaOSM";
-import { calcularRuta, enlaceGoogleRuta, fmtKm, fmtTiempo, leerArchivoUnidades, ordenarCercania } from "../lib/unidades";
+import { calcularRuta, conDistancia, enlaceGoogleRuta, fmtKm, fmtTiempo, horario, leerArchivoUnidades, optimizarOrden, textoRuta } from "../lib/unidades";
+import "./mapa-unidades.css";
 
 const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const POR_PAGINA = 60;
@@ -72,6 +73,59 @@ function CargaUnidades({ onCerrar, onListo }) {
   );
 }
 
+const RUTAS_KEY = "armot_rutas_unidades";
+const leerRutasGuardadas = () => { try { return JSON.parse(localStorage.getItem(RUTAS_KEY) || "[]"); } catch { return []; } };
+
+function EditarUnidad({ unidad, onCerrar, onGuardado, onEliminado }) {
+  const [v, setV] = useState({ denominacion: unidad.denominacion, region: unidad.region, latitud: String(unidad.latitud), longitud: String(unidad.longitud), enlace: unidad.enlace || "", esHospital: unidad.esHospital });
+  const [error, setError] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const set = (k, x) => setV((p) => ({ ...p, [k]: x }));
+  async function guardar() {
+    setOcupado(true); setError("");
+    try { await api.actualizarUnidad(unidad.clave, { ...v, latitud: Number(v.latitud), longitud: Number(v.longitud) }); onGuardado(); onCerrar(); }
+    catch (e) { setError(e.message); setOcupado(false); }
+  }
+  async function eliminar() {
+    if (!window.confirm(`¿Eliminar la unidad ${unidad.clave}? No se puede deshacer.`)) return;
+    setOcupado(true);
+    try { await api.eliminarUnidad(unidad.clave); onEliminado(); onCerrar(); } catch (e) { setError(e.message); setOcupado(false); }
+  }
+  return (
+    <Modal titulo={`✏️ Editar ${unidad.clave}`} onClose={onCerrar}>
+      <div className="form-modal">
+        <div className="form-grid">
+          <label className="field" style={{ gridColumn: "1 / -1" }}><span className="field-label">Denominación *</span><input className="input" value={v.denominacion} onChange={(e) => set("denominacion", e.target.value)} /></label>
+          <label className="field"><span className="field-label">Región</span><input className="input" value={v.region} onChange={(e) => set("region", e.target.value)} /></label>
+          <label className="field"><span className="field-label">¿Es hospital?</span><select className="select" value={v.esHospital ? "si" : "no"} onChange={(e) => set("esHospital", e.target.value === "si")}><option value="si">Sí</option><option value="no">No</option></select></label>
+          <label className="field"><span className="field-label">Latitud</span><input className="input" inputMode="decimal" value={v.latitud} onChange={(e) => set("latitud", e.target.value)} /></label>
+          <label className="field"><span className="field-label">Longitud</span><input className="input" inputMode="decimal" value={v.longitud} onChange={(e) => set("longitud", e.target.value)} /></label>
+          <label className="field" style={{ gridColumn: "1 / -1" }}><span className="field-label">Enlace de Google Maps</span><input className="input" value={v.enlace} onChange={(e) => set("enlace", e.target.value)} /></label>
+        </div>
+        {error && <div className="error-msg">{error}</div>}
+        <div className="form-actions">
+          <button className="btn" style={{ color: "var(--red)", marginRight: "auto" }} onClick={eliminar} disabled={ocupado}>🗑️ Eliminar</button>
+          <button className="btn" onClick={onCerrar} disabled={ocupado}>Cancelar</button>
+          <button className="btn btn-primary" onClick={guardar} disabled={ocupado}>💾 Guardar</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function hojaDeRuta(paradas, ruta, hor, enlace, nombre) {
+  const w = window.open("", "_blank");
+  if (!w) return false;
+  const e = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const filas = paradas.map((p, i) => `<tr><td>${i + 1}</td><td><b>${e(p.denominacion)}</b><br><small>${e(p.clave)} · ${e(p.region)}</small></td><td>${hor ? e(hor.llegadas[i]) : ""}</td><td>${i && ruta?.tramos?.[i - 1] ? `${fmtKm(ruta.tramos[i - 1].km)}<br><small>${fmtTiempo(ruta.tramos[i - 1].seg)}</small>` : ""}</td><td class="ck">☐</td></tr>`).join("");
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Hoja de ruta</title><style>body{font:14px Segoe UI,Arial,sans-serif;margin:24px;color:#1f2a44}h1{font-size:20px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border:1px solid #c9d2e3;padding:8px;text-align:left;vertical-align:top}th{background:#eef1fb}.ck{text-align:center;font-size:20px;width:40px}small{color:#667}@media print{a{color:#000}}</style>
+  <h1>${e(nombre || "Hoja de ruta")}</h1><div>${paradas.length} paradas${ruta ? ` · ${fmtKm(ruta.km)} · ${fmtTiempo(ruta.seg)} de manejo` : ""}${hor ? ` · fin estimado ${e(hor.fin)}` : ""}</div>
+  <table><thead><tr><th>#</th><th>Unidad</th><th>Llegada</th><th>Tramo</th><th>Visitada</th></tr></thead><tbody>${filas}</tbody></table>
+  ${enlace ? `<p>Navegación: <a href="${e(enlace)}">${e(enlace)}</a></p>` : ""}<script>onload=()=>setTimeout(()=>print(),300)</script>`);
+  w.document.close();
+  return true;
+}
+
 export default function MapaUnidades({ esAdmin }) {
   const [estado, setEstado] = useState({ cargando: true, error: "", unidades: [] });
   const [busqueda, setBusqueda] = useState("");
@@ -87,6 +141,17 @@ export default function MapaUnidades({ esAdmin }) {
   const [aviso, setAviso] = useState("");
   const [ajuste, setAjuste] = useState(0);
   const turno = useRef(0);
+  const [capa, setCapa] = useState("calles");
+  const [centro, setCentro] = useState(null); // { latitud, longitud, nombre } para «cerca de…»
+  const [radio, setRadio] = useState(10);
+  const [yo, setYo] = useState(null);
+  const [salirDeAqui, setSalirDeAqui] = useState(false);
+  const [salida, setSalida] = useState("08:00");
+  const [minParada, setMinParada] = useState(30);
+  const [guardadas, setGuardadas] = useState(leerRutasGuardadas);
+  const [nombreRuta, setNombreRuta] = useState("");
+  const [editando, setEditando] = useState(null);
+  const [geoMsg, setGeoMsg] = useState("");
 
   const cargar = () => {
     setEstado((s) => ({ ...s, cargando: true }));
@@ -99,9 +164,20 @@ export default function MapaUnidades({ esAdmin }) {
   const regiones = useMemo(() => ["TODAS", ...[...new Set(estado.unidades.map((u) => u.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"))], [estado.unidades]);
   const filtradas = useMemo(() => {
     const q = norm(busqueda);
-    return estado.unidades.filter((u) => (region === "TODAS" || u.region === region) && (!soloHosp || u.esHospital) && (!q || norm(`${u.denominacion} ${u.clave} ${u.region}`).includes(q)));
-  }, [estado.unidades, busqueda, region, soloHosp]);
-  useEffect(() => { setPagina(1); setAjuste((n) => n + 1); }, [busqueda, region, soloHosp]);
+    let l = estado.unidades.filter((u) => (region === "TODAS" || u.region === region) && (!soloHosp || u.esHospital) && (!q || norm(`${u.denominacion} ${u.clave} ${u.region}`).includes(q)));
+    if (centro) l = conDistancia(centro, l).filter((u) => u.km <= radio).sort((a, b) => a.km - b.km);
+    return l;
+  }, [estado.unidades, busqueda, region, soloHosp, centro, radio]);
+  useEffect(() => { setPagina(1); setAjuste((n) => n + 1); }, [busqueda, region, soloHosp, centro, radio]);
+
+  function cercaDeMi() {
+    setGeoMsg("");
+    if (!navigator.geolocation) return setGeoMsg("Tu navegador no permite obtener la ubicación.");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { const p = { latitud: pos.coords.latitude, longitud: pos.coords.longitude }; setYo(p); setCentro({ ...p, nombre: "mi ubicación" }); },
+      () => setGeoMsg("No se pudo obtener tu ubicación. Revisa el permiso de ubicación del navegador."),
+      { enableHighAccuracy: true, timeout: 12000 });
+  }
 
   // En el mapa siempre se ven las paradas, aunque el filtro las oculte de la lista.
   const puntosMapa = useMemo(() => {
@@ -109,30 +185,70 @@ export default function MapaUnidades({ esAdmin }) {
     return [...filtradas, ...paradas.filter((p) => !claves.has(p.clave))];
   }, [filtradas, paradas]);
 
+  // Paradas efectivas: si sales desde tu ubicación, ese punto es la primera parada.
+  const punto = useMemo(() => (yo ? { clave: "__yo", denominacion: "Mi ubicación", region: "", latitud: yo.latitud, longitud: yo.longitud, esUbicacion: true } : null), [yo]);
+  const efectivas = useMemo(() => (salirDeAqui && punto ? [punto, ...paradas] : paradas), [salirDeAqui, punto, paradas]);
+
   // Recalcula la ruta al cambiar las paradas (con una pequeña espera para no saturar el servicio).
   useEffect(() => {
-    if (paradas.length < 2) { setRuta(null); setCalculando(false); return undefined; }
+    if (efectivas.length < 2) { setRuta(null); setCalculando(false); return undefined; }
     const mio = ++turno.current;
     setCalculando(true);
     const t = setTimeout(async () => {
-      const r = await calcularRuta(paradas, { regresar });
+      const r = await calcularRuta(efectivas, { regresar });
       if (mio !== turno.current) return;
       setRuta(r); setCalculando(false); setAjuste((n) => n + 1);
     }, 350);
     return () => clearTimeout(t);
-  }, [paradas, regresar]);
+  }, [efectivas, regresar]);
+  const hor = useMemo(() => horario(efectivas, ruta, { salida, minutosParada: Number(minParada) || 0, regresar }), [efectivas, ruta, salida, minParada, regresar]);
 
   const enRuta = (u) => paradas.some((p) => p.clave === u.clave);
   const alternar = (u) => setParadas((ps) => (ps.some((p) => p.clave === u.clave) ? ps.filter((p) => p.clave !== u.clave) : [...ps, u]));
   const subir = (i, d) => setParadas((ps) => { const n = [...ps]; const j = i + d; if (j < 0 || j >= n.length) return ps; [n[i], n[j]] = [n[j], n[i]]; return n; });
-  const enlace = enlaceGoogleRuta(paradas, { regresar });
-  const demasiadas = paradas.length + (regresar ? 1 : 0) > 11;
+  const enlace = enlaceGoogleRuta(efectivas, { regresar });
+  const demasiadas = efectivas.length + (regresar ? 1 : 0) > 11;
+  const MAX_LOTE = 25;
+  function agregarVisibles() {
+    const nuevas = filtradas.filter((u) => !enRuta(u));
+    const lote = nuevas.slice(0, MAX_LOTE);
+    if (nuevas.length > MAX_LOTE && !window.confirm(`Hay ${nuevas.length} unidades visibles. Se agregarán las primeras ${MAX_LOTE}${centro ? " (las más cercanas)" : ""}. ¿Continuar?`)) return;
+    setParadas((ps) => [...ps, ...lote]);
+  }
+  function guardarRuta() {
+    const nombre = nombreRuta.trim();
+    if (!nombre || !paradas.length) return;
+    const lista = [{ nombre, claves: paradas.map((p) => p.clave), regresar, salida, minParada: Number(minParada) || 0 }, ...guardadas.filter((r) => r.nombre !== nombre)].slice(0, 30);
+    setGuardadas(lista); setNombreRuta("");
+    try { localStorage.setItem(RUTAS_KEY, JSON.stringify(lista)); } catch { /* sin almacenamiento */ }
+    setAviso(`Ruta «${nombre}» guardada en este navegador.`);
+  }
+  function cargarRuta(nombre) {
+    const r = guardadas.find((x) => x.nombre === nombre);
+    if (!r) return;
+    const porClave = new Map(estado.unidades.map((u) => [u.clave, u]));
+    const lista = r.claves.map((c) => porClave.get(c)).filter(Boolean);
+    setParadas(lista); setRegresar(!!r.regresar); setSalida(r.salida || "08:00"); setMinParada(r.minParada ?? 30);
+    if (lista.length < r.claves.length) setAviso(`Se omitieron ${r.claves.length - lista.length} unidad(es) que ya no existen.`);
+  }
+  function borrarRuta(nombre) {
+    const lista = guardadas.filter((r) => r.nombre !== nombre);
+    setGuardadas(lista);
+    try { localStorage.setItem(RUTAS_KEY, JSON.stringify(lista)); } catch { /* sin almacenamiento */ }
+  }
+  async function copiarTexto() {
+    const t = textoRuta(efectivas, ruta, hor, enlace);
+    try { await navigator.clipboard.writeText(t); setAviso("Resumen copiado: pégalo en WhatsApp o en un correo."); } catch { window.prompt("Copia el resumen:", t); }
+  }
 
   function exportarRuta() {
     descargarCsv("ruta-unidades.csv", [
-      ["Orden", "Clave", "Denominación", "Región", "Latitud", "Longitud", "Km del tramo anterior", "Min del tramo anterior"],
-      ...paradas.map((p, i) => [i + 1, p.clave, p.denominacion, p.region, p.latitud, p.longitud, i && ruta?.tramos?.[i - 1] ? ruta.tramos[i - 1].km.toFixed(1) : "", i && ruta?.tramos?.[i - 1] ? Math.round(ruta.tramos[i - 1].seg / 60) : ""]),
+      ["Orden", "Clave", "Denominación", "Región", "Latitud", "Longitud", "Llegada estimada", "Km del tramo anterior", "Min del tramo anterior"],
+      ...efectivas.map((p, i) => [i + 1, p.clave, p.denominacion, p.region, p.latitud, p.longitud, hor?.llegadas[i] ?? "", i && ruta?.tramos?.[i - 1] ? ruta.tramos[i - 1].km.toFixed(1) : "", i && ruta?.tramos?.[i - 1] ? Math.round(ruta.tramos[i - 1].seg / 60) : ""]),
     ]);
+  }
+  function imprimir() {
+    if (!hojaDeRuta(efectivas, ruta, hor, enlace, nombreRuta.trim() || "Hoja de ruta")) setAviso("El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.");
   }
 
   const hosp = filtradas.filter((u) => u.esHospital).length;
@@ -141,7 +257,7 @@ export default function MapaUnidades({ esAdmin }) {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <Banner icono="🗺️" titulo="Mapa de unidades y rutas" subtitulo="Ubica cada unidad, elige varias y traza el recorrido con distancia y tiempo estimado"
+      <Banner icono="🗺️" titulo="Mapa de unidades y rutas" subtitulo="Ubica cada unidad, busca las más cercanas, arma la ruta del día y compártela"
         pills={[`📍 ${filtradas.length} de ${estado.unidades.length} unidades`, `🏥 ${hosp} hospitales`, `🧭 ${paradas.length} en ruta`]} />
 
       <div className="toolbar">
@@ -167,12 +283,29 @@ export default function MapaUnidades({ esAdmin }) {
       {!sinDatos && !estado.error && (
         <div className="mu-grid">
           <aside className="mu-lista" aria-label="Unidades">
-            <div className="mu-lista-cab">{filtradas.length} unidades · <span className="nota" style={{ padding: 0, background: "none", border: 0 }}>＋ agrega a la ruta</span></div>
+            <div className="mu-cerca">
+              <div className="mu-cerca-b">
+                <button className={`btn${centro?.nombre === "mi ubicación" ? " btn-primary" : ""}`} onClick={cercaDeMi}>🎯 Cerca de mí</button>
+                <button className="btn" onClick={() => sel && setCentro({ latitud: sel.latitud, longitud: sel.longitud, nombre: sel.denominacion })} disabled={!sel} title={sel ? "" : "Elige primero una unidad"}>📍 Cerca de la elegida</button>
+              </div>
+              {geoMsg && <div className="error-msg">{geoMsg}</div>}
+              {centro && (
+                <div className="mu-radio">
+                  <span>Dentro de <b>{radio} km</b> de {centro.nombre}</span>
+                  <input type="range" min="1" max="100" value={radio} onChange={(e) => setRadio(Number(e.target.value))} aria-label="Radio en kilómetros" />
+                  <button className="fb-link" onClick={() => setCentro(null)}>Quitar filtro de cercanía</button>
+                </div>
+              )}
+            </div>
+            <div className="mu-lista-cab">
+              <span>{filtradas.length} unidades</span>
+              <button className="fb-link" onClick={agregarVisibles} disabled={!filtradas.length}>＋ Agregar visibles a la ruta</button>
+            </div>
             <ul>
               {visibles.map((u) => (
                 <li key={u.clave} className={`mu-it${sel?.clave === u.clave ? " on" : ""}`}>
                   <button type="button" className="mu-it-b" onClick={() => { setSel(u); }}>
-                    <span className="mu-reg">{u.region || "—"}{u.esHospital ? " · 🏥" : ""}</span>
+                    <span className="mu-reg">{u.region || "—"}{u.esHospital ? " · 🏥" : ""}{u.km != null ? ` · a ${fmtKm(u.km)}` : ""}</span>
                     <b>{u.denominacion}</b>
                     <small>{u.clave}</small>
                   </button>
@@ -185,9 +318,15 @@ export default function MapaUnidades({ esAdmin }) {
           </aside>
 
           <div className="mu-der">
-            <MapaOSM puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480}
-              onElegir={(u) => setSel(u)} />
-            <div className="mu-leyenda"><span><i className="hosp" /> Hospital</span><span><i /> Otra unidad</span><span><i className="p" /> Parada de la ruta</span></div>
+            <div className="mu-mapa">
+              <MapaOSM puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480} capa={capa}
+                circulo={centro ? { latitud: centro.latitud, longitud: centro.longitud, km: radio } : null} yo={yo} onElegir={(u) => setSel(u)} />
+              <div className="mu-capas" role="group" aria-label="Tipo de mapa">
+                <button className={capa === "calles" ? "on" : ""} aria-pressed={capa === "calles"} onClick={() => setCapa("calles")}>Mapa</button>
+                <button className={capa === "satelite" ? "on" : ""} aria-pressed={capa === "satelite"} onClick={() => setCapa("satelite")}>Satélite</button>
+              </div>
+            </div>
+            <div className="mu-leyenda"><span><i className="hosp" /> Hospital</span><span><i /> Otra unidad</span><span><i className="p" /> Parada de la ruta</span>{yo && <span><i className="yo" /> Mi ubicación</span>}</div>
 
             {sel && (
               <div className="mu-det">
@@ -199,6 +338,7 @@ export default function MapaUnidades({ esAdmin }) {
                 <div className="mu-det-acc">
                   <button className={`btn ${enRuta(sel) ? "" : "btn-primary"}`} onClick={() => alternar(sel)}>{enRuta(sel) ? "✓ En la ruta (quitar)" : "＋ Agregar a la ruta"}</button>
                   <a className="btn" href={sel.enlace || `https://www.google.com/maps/search/?api=1&query=${sel.latitud},${sel.longitud}`} target="_blank" rel="noopener noreferrer">Abrir en Google Maps ↗</a>
+                  {esAdmin && <button className="btn" onClick={() => setEditando(sel)}>✏️ Editar</button>}
                 </div>
               </div>
             )}
@@ -206,54 +346,91 @@ export default function MapaUnidades({ esAdmin }) {
             <section className="mu-ruta" aria-label="Ruta">
               <div className="mu-ruta-cab">
                 <h3>🧭 Ruta</h3>
-                <label className="adm-sw"><input type="checkbox" checked={regresar} onChange={(e) => setRegresar(e.target.checked)} /> Regresar al punto de partida</label>
                 <span className="toolbar-sp" />
-                <button className="btn" onClick={() => setParadas((ps) => ordenarCercania(ps))} disabled={paradas.length < 3} title="Reordena las paradas por cercanía a partir de la primera">↕ Ordenar por cercanía</button>
+                <button className="btn" onClick={() => setParadas((ps) => optimizarOrden(ps, { cerrada: regresar }))} disabled={paradas.length < 3} title="Busca el orden de visita más corto, dejando fija la primera parada">✨ Optimizar orden</button>
                 <button className="btn" onClick={() => setParadas([])} disabled={!paradas.length}>Limpiar</button>
               </div>
-              {!paradas.length && <p className="nota" style={{ margin: 0 }}>Agrega al menos dos unidades con el botón ＋ (en la lista o en la tarjeta de la unidad). La primera es el punto de partida.</p>}
-              {paradas.length === 1 && <p className="nota" style={{ margin: 0 }}>Agrega una segunda parada para trazar la ruta.</p>}
-              {paradas.length > 0 && (
+
+              <div className="mu-opc">
+                <label className="adm-sw"><input type="checkbox" checked={regresar} onChange={(e) => setRegresar(e.target.checked)} /> Regresar al punto de partida</label>
+                <label className="adm-sw"><input type="checkbox" checked={salirDeAqui && !!yo} onChange={(e) => { if (e.target.checked && !yo) { cercaDeMi(); } setSalirDeAqui(e.target.checked); }} /> Salir desde mi ubicación</label>
+                <label className="mu-num">Salida <input className="input" type="time" value={salida} onChange={(e) => setSalida(e.target.value)} /></label>
+                <label className="mu-num">Atención por unidad <input className="input" type="number" min="0" max="480" step="5" value={minParada} onChange={(e) => setMinParada(e.target.value)} /> min</label>
+              </div>
+
+              {!paradas.length && <p className="nota" style={{ margin: 0 }}>Agrega al menos dos unidades con el botón ＋ (en la lista, en el mapa o en la tarjeta de la unidad), o usa «Agregar visibles a la ruta». La primera es el punto de partida.</p>}
+              {efectivas.length === 1 && <p className="nota" style={{ margin: 0 }}>Agrega una segunda parada para trazar la ruta.</p>}
+              {efectivas.length > 0 && (
                 <ol className="mu-paradas">
-                  {paradas.map((p, i) => (
-                    <li key={p.clave}>
-                      <span className="mu-n">{i + 1}</span>
-                      <span className="mu-pn"><b>{p.denominacion}</b><small>{p.region}{i > 0 && ruta?.tramos?.[i - 1] ? ` · ${fmtKm(ruta.tramos[i - 1].km)} · ${fmtTiempo(ruta.tramos[i - 1].seg)}` : ""}</small></span>
-                      <button className="btn btn-icon" onClick={() => subir(i, -1)} disabled={i === 0} aria-label="Subir parada">▲</button>
-                      <button className="btn btn-icon" onClick={() => subir(i, 1)} disabled={i === paradas.length - 1} aria-label="Bajar parada">▼</button>
-                      <button className="btn btn-icon" onClick={() => alternar(p)} aria-label="Quitar parada">✕</button>
-                    </li>
-                  ))}
-                  {regresar && paradas.length > 1 && <li className="mu-vuelta"><span className="mu-n">↩</span><span className="mu-pn"><b>Regreso a {paradas[0].denominacion}</b>{ruta?.tramos?.at(-1) ? <small>{fmtKm(ruta.tramos.at(-1).km)} · {fmtTiempo(ruta.tramos.at(-1).seg)}</small> : null}</span></li>}
+                  {efectivas.map((p, i) => {
+                    const k = salirDeAqui && yo ? i - 1 : i; // índice dentro de `paradas`
+                    return (
+                      <li key={p.clave}>
+                        <span className="mu-n">{p.esUbicacion ? "🎯" : i + 1}</span>
+                        <span className="mu-pn"><b>{p.denominacion}</b><small>{p.region}{i > 0 && ruta?.tramos?.[i - 1] ? ` · ${fmtKm(ruta.tramos[i - 1].km)} · ${fmtTiempo(ruta.tramos[i - 1].seg)}` : ""}</small></span>
+                        {hor && <span className="mu-hora" title="Llegada estimada">{hor.llegadas[i]}</span>}
+                        {!p.esUbicacion && (
+                          <>
+                            <button className="btn btn-icon" onClick={() => subir(k, -1)} disabled={k === 0} aria-label="Subir parada">▲</button>
+                            <button className="btn btn-icon" onClick={() => subir(k, 1)} disabled={k === paradas.length - 1} aria-label="Bajar parada">▼</button>
+                            <button className="btn btn-icon" onClick={() => alternar(p)} aria-label="Quitar parada">✕</button>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
+                  {regresar && efectivas.length > 1 && <li className="mu-vuelta"><span className="mu-n">↩</span><span className="mu-pn"><b>Regreso a {efectivas[0].denominacion}</b>{ruta?.tramos?.at(-1) ? <small>{fmtKm(ruta.tramos.at(-1).km)} · {fmtTiempo(ruta.tramos.at(-1).seg)}</small> : null}</span>{hor && <span className="mu-hora">{hor.fin}</span>}</li>}
                 </ol>
               )}
-              {paradas.length > 1 && (
+              {efectivas.length > 1 && (
                 <div className="mu-resumen">
                   {calculando && <span className="nota">Calculando la ruta…</span>}
                   {!calculando && ruta && (
                     <>
                       <div className="mu-kpi"><span>Distancia</span><b>{fmtKm(ruta.km)}</b></div>
-                      <div className="mu-kpi"><span>Tiempo de manejo</span><b>{fmtTiempo(ruta.seg)}</b></div>
-                      <div className="mu-kpi"><span>Paradas</span><b>{paradas.length}</b></div>
+                      <div className="mu-kpi"><span>Manejo</span><b>{fmtTiempo(ruta.seg)}</b></div>
+                      {hor && <div className="mu-kpi"><span>Jornada (con atención)</span><b>{fmtTiempo(hor.totalSeg)}</b></div>}
+                      {hor && <div className="mu-kpi"><span>Fin estimado</span><b>{hor.fin}</b></div>}
                     </>
                   )}
                 </div>
               )}
               {!calculando && ruta?.estimada && <p className="nota" style={{ margin: 0 }}>No se pudo consultar el servicio de rutas: se muestra una línea recta y una distancia estimada (recta × 1.3).</p>}
-              {!calculando && ruta && !ruta.estimada && <p className="nota" style={{ margin: 0 }}>Ruta por calles (OpenStreetMap/OSRM). El tiempo es estimado y no considera tráfico.</p>}
-              {paradas.length > 1 && (
+              {!calculando && ruta && !ruta.estimada && <p className="nota" style={{ margin: 0 }}>Ruta por calles (OpenStreetMap/OSRM). Los tiempos son estimados y no consideran tráfico.</p>}
+              {efectivas.length > 1 && (
                 <div className="mu-ruta-acc">
                   <a className="btn btn-primary" href={enlace} target="_blank" rel="noopener noreferrer">Abrir ruta en Google Maps ↗</a>
-                  <button className="btn" onClick={exportarRuta}>⬇ Descargar paradas (CSV)</button>
+                  <button className="btn" onClick={copiarTexto}>📋 Copiar resumen</button>
+                  <button className="btn" onClick={imprimir}>🖨️ Hoja de ruta</button>
+                  <button className="btn" onClick={exportarRuta}>⬇ CSV</button>
                 </div>
               )}
               {demasiadas && <p className="nota" style={{ margin: 0 }}>Google Maps acepta hasta 9 paradas intermedias: en el enlace se incluyen las primeras. La ruta de este mapa sí considera todas.</p>}
+
+              <div className="mu-guardar">
+                <input className="input" placeholder="Nombre para guardar esta ruta (ej. Lunes zona sur)" value={nombreRuta} onChange={(e) => setNombreRuta(e.target.value)} aria-label="Nombre de la ruta" />
+                <button className="btn" onClick={guardarRuta} disabled={!paradas.length || !nombreRuta.trim()}>💾 Guardar</button>
+                {guardadas.length > 0 && (
+                  <>
+                    <select className="select" value="" onChange={(e) => e.target.value && cargarRuta(e.target.value)} aria-label="Rutas guardadas">
+                      <option value="">📂 Rutas guardadas ({guardadas.length})</option>
+                      {guardadas.map((r) => <option key={r.nombre} value={r.nombre}>{r.nombre} · {r.claves.length} paradas</option>)}
+                    </select>
+                    <select className="select" value="" onChange={(e) => e.target.value && window.confirm(`¿Borrar la ruta «${e.target.value}»?`) && borrarRuta(e.target.value)} aria-label="Borrar ruta guardada">
+                      <option value="">🗑️ Borrar…</option>
+                      {guardadas.map((r) => <option key={r.nombre} value={r.nombre}>{r.nombre}</option>)}
+                    </select>
+                  </>
+                )}
+              </div>
+              <p className="nota" style={{ margin: 0 }}>Las rutas guardadas se quedan en este navegador.</p>
             </section>
           </div>
         </div>
       )}
 
       {carga && <CargaUnidades onCerrar={() => setCarga(false)} onListo={(m) => { setAviso(m); cargar(); }} />}
+      {editando && <EditarUnidad unidad={editando} onCerrar={() => setEditando(null)} onGuardado={() => { setAviso("Unidad actualizada."); setSel(null); cargar(); }} onEliminado={() => { setAviso("Unidad eliminada."); setSel(null); setParadas((ps) => ps.filter((p) => p.clave !== editando.clave)); cargar(); }} />}
     </div>
   );
 }

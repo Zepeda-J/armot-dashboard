@@ -1,0 +1,22 @@
+/* Mejoras de «Mapa de unidades»: cercanía, capas, horario y rutas guardadas. */
+.mu-mapa { position: relative; }
+.mu-capas { position: absolute; left: 10px; top: 10px; z-index: 7; display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); background: var(--card); }
+.mu-capas button { border: 0; background: none; color: var(--text); padding: 6px 12px; font: 600 .78rem var(--font); cursor: pointer; }
+.mu-capas button.on { background: var(--blue); color: #fff; }
+:root .osm.sat .osm-tiles { filter: none; }
+.osm-radio { fill: color-mix(in srgb, var(--blue) 12%, transparent); stroke: var(--blue); stroke-width: 2; stroke-dasharray: 6 5; }
+.osm-yo { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.25); z-index: 5; pointer-events: none; }
+.mu-leyenda i.yo { background: #1a73e8; }
+.mu-cerca { display: grid; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.mu-cerca-b { display: flex; gap: 6px; flex-wrap: wrap; }
+.mu-cerca-b .btn { flex: 1 1 120px; padding: 6px 8px; font-size: .78rem; }
+.mu-radio { display: grid; gap: 4px; font-size: .78rem; }
+.mu-radio input[type=range] { width: 100%; }
+.mu-lista-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mu-opc { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: .84rem; }
+.mu-num { display: inline-flex; gap: 6px; align-items: center; }
+.mu-num .input { width: 118px; padding: 5px 8px; }
+.mu-hora { flex: none; font-size: .78rem; font-weight: 700; color: var(--blue); background: var(--tint); border-radius: 8px; padding: 3px 8px; }
+.mu-guardar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 8px; border-top: 1px dashed var(--border); }
+.mu-guardar .input { flex: 1 1 220px; min-width: 0; }
+.mu-guardar .select { max-width: 230px; }

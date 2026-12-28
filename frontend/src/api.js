@@ -41,6 +41,8 @@ export const api = {
   confirmarCorreo: (codigo) => solicitud("/auth/correo/confirmar", json("POST", { codigo })),
 
   unidades: () => solicitud("/unidades"),
+  actualizarUnidad: (clave, d) => solicitud(`/unidades/${encodeURIComponent(clave)}`, json("PUT", d)),
+  eliminarUnidad: (clave) => solicitud(`/unidades/${encodeURIComponent(clave)}`, { method: "DELETE" }),
   importarUnidades: (filas, modo) => solicitud("/unidades/importar", json("POST", { filas, modo })),
 
   // --- Administración (solo admin) ---
