@@ -26,7 +26,7 @@ function encajar(puntos, w, h, pad = 48) {
   return { z: ZMIN, lat, lon };
 }
 
-export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520 }) {
+export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520, capa = "calles", circulo = null, yo = null }) {
   const cont = useRef(null);
   const [tam, setTam] = useState({ w: 800, h: alto });
   const [vista, setVista] = useState({ z: 5, lat: 23.6, lon: -102.5 });
@@ -61,7 +61,9 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
   const tiles = [];
   for (let ty = Math.max(0, Math.floor(y0 / TS)); ty <= Math.min(n - 1, Math.floor((y0 + tam.h) / TS)); ty++) {
     for (let tx = Math.floor(x0 / TS); tx <= Math.floor((x0 + tam.w) / TS); tx++) {
-      tiles.push({ k: `${vista.z}/${tx}/${ty}`, src: `https://tile.openstreetmap.org/${vista.z}/${((tx % n) + n) % n}/${ty}.png`, left: tx * TS - x0, top: ty * TS - y0 });
+      tiles.push({ k: `${capa}/${vista.z}/${tx}/${ty}`, src: capa === "satelite"
+        ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${vista.z}/${ty}/${((tx % n) + n) % n}`
+        : `https://tile.openstreetmap.org/${vista.z}/${((tx % n) + n) % n}/${ty}.png`, left: tx * TS - x0, top: ty * TS - y0 });
     }
   }
 
@@ -130,6 +132,8 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
     if (g.items.length === 1) individuales.push({ p: g.items[0], s: pant(g.items[0].latitud, g.items[0].longitud) });
     else cumulos.push({ items: g.items, x: g.x / g.items.length, y: g.y / g.items.length });
   }
+  const cir = circulo ? { ...pant(circulo.latitud, circulo.longitud), r: (circulo.km * 1000) / (156543.03392 * Math.cos((circulo.latitud * Math.PI) / 180) / 2 ** vista.z) } : null;
+  const miPos = yo ? pant(yo.latitud, yo.longitud) : null;
   const lineas = ruta?.coords?.map(([la, lo]) => { const s = pant(la, lo); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(" ");
 
   function abrirCumulo(items) {
@@ -138,17 +142,19 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
   }
 
   return (
-    <div className="osm" ref={cont} style={{ height: alto }} onPointerDown={bajar} onPointerMove={mover_} onPointerUp={soltar} onPointerCancel={soltar}
+    <div className={`osm${capa === "satelite" ? " sat" : ""}`} ref={cont} style={{ height: alto }} onPointerDown={bajar} onPointerMove={mover_} onPointerUp={soltar} onPointerCancel={soltar}
       role="application" aria-label="Mapa interactivo. Arrastra para moverte y usa los botones más y menos para acercar.">
       <div className="osm-tiles" aria-hidden="true">
         {tiles.map((t) => <img key={t.k} src={t.src} alt="" draggable={false} style={{ left: t.left, top: t.top }} width={TS} height={TS} />)}
       </div>
-      {lineas && (
+      {(lineas || cir) && (
         <svg className="osm-ruta" width={tam.w} height={tam.h} aria-hidden="true">
-          <polyline points={lineas} className="osm-ruta-base" />
-          <polyline points={lineas} className={`osm-ruta-linea${ruta.estimada ? " est" : ""}`} />
+          {cir && <circle cx={cir.x} cy={cir.y} r={cir.r} className="osm-radio" />}
+          {lineas && <polyline points={lineas} className="osm-ruta-base" />}
+          {lineas && <polyline points={lineas} className={`osm-ruta-linea${ruta.estimada ? " est" : ""}`} />}
         </svg>
       )}
+      {miPos && <div className="osm-yo" style={{ left: miPos.x, top: miPos.y }} title="Mi ubicación" />}
       {cumulos.map((g, i) => (
         <button key={`g${i}`} type="button" className="osm-cumulo" style={{ left: g.x, top: g.y }} onClick={() => abrirCumulo(g.items)} aria-label={`${g.items.length} unidades: acercar`}>{g.items.length}</button>
       ))}
@@ -167,7 +173,7 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
         <button type="button" onClick={() => zoom(-1)} aria-label="Alejar" disabled={vista.z <= ZMIN}>−</button>
         <button type="button" onClick={() => ajustar(ruta?.coords?.length ? ruta.coords.map(([latitud, longitud]) => ({ latitud, longitud })) : puntos)} aria-label="Ajustar a los puntos" title="Ajustar a los puntos">⤢</button>
       </div>
-      <div className="osm-attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
+      <div className="osm-attr">{capa === "satelite" ? "Imágenes © Esri" : <>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></>}</div>
     </div>
   );
 }

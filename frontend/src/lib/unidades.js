@@ -137,3 +137,68 @@ export function enlaceGoogleRuta(paradas, { regresar = false } = {}) {
   url.searchParams.set("travelmode", "driving");
   return url.toString();
 }
+
+/* ---------------------------------------------------------------- optimización y horarios */
+function costo(ruta, cerrada) {
+  let t = 0;
+  for (let i = 1; i < ruta.length; i++) t += haversine(ruta[i - 1], ruta[i]);
+  if (cerrada && ruta.length > 2) t += haversine(ruta[ruta.length - 1], ruta[0]);
+  return t;
+}
+
+/**
+ * Mejora el orden de visita con vecino más cercano + 2-opt, dejando fija la primera parada.
+ * Con `cerrada` (regresa al inicio) busca el ciclo más corto; si no, el recorrido abierto más corto.
+ */
+export function optimizarOrden(paradas, { cerrada = false } = {}) {
+  if (paradas.length < 3) return paradas;
+  let mejor = ordenarCercania(paradas);
+  let mejora = true, vueltas = 0;
+  while (mejora && vueltas++ < 60) {
+    mejora = false;
+    for (let i = 1; i < mejor.length - 1; i++) {
+      for (let j = i + 1; j < mejor.length; j++) {
+        const cand = [...mejor.slice(0, i), ...mejor.slice(i, j + 1).reverse(), ...mejor.slice(j + 1)];
+        if (costo(cand, cerrada) + 1e-9 < costo(mejor, cerrada)) { mejor = cand; mejora = true; }
+      }
+    }
+  }
+  return mejor;
+}
+
+/** Km en línea recta desde un punto a cada unidad. */
+export const conDistancia = (centro, unidades) => unidades.map((u) => ({ ...u, km: haversine(centro, u) }));
+
+/** "HH:MM" tras sumar segundos a una hora de salida "HH:MM". Agrega «+1 d» si cruza medianoche. */
+export function sumarHora(salida, segundos) {
+  const [h, m] = String(salida || "08:00").split(":").map(Number);
+  const total = (h || 0) * 60 + (m || 0) + Math.round(segundos / 60);
+  const dia = Math.floor(total / 1440);
+  const r = ((total % 1440) + 1440) % 1440;
+  return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}${dia > 0 ? ` (+${dia} d)` : ""}`;
+}
+
+/**
+ * Horario de la ruta: llegada a cada parada considerando los minutos de atención en cada unidad
+ * (la salida desde «Mi ubicación» no consume tiempo de atención).
+ */
+export function horario(paradas, ruta, { salida, minutosParada, regresar }) {
+  if (!ruta || paradas.length < 2) return null;
+  let t = 0;
+  const llegadas = [];
+  paradas.forEach((p, i) => {
+    if (i > 0) t += ruta.tramos[i - 1]?.seg || 0;
+    llegadas.push(sumarHora(salida, t));
+    if (!p.esUbicacion) t += minutosParada * 60;
+  });
+  if (regresar && ruta.tramos.length >= paradas.length) t += ruta.tramos[paradas.length - 1].seg;
+  return { llegadas, fin: sumarHora(salida, t), totalSeg: t };
+}
+
+export function textoRuta(paradas, ruta, horarioRuta, enlace) {
+  const l = [`Ruta de ${paradas.length} paradas${ruta ? ` · ${fmtKm(ruta.km)} · ${fmtTiempo(ruta.seg)} de manejo` : ""}`];
+  paradas.forEach((p, i) => l.push(`${i + 1}. ${p.denominacion}${p.region ? ` (${p.region})` : ""}${horarioRuta ? ` — llegada ${horarioRuta.llegadas[i]}` : ""}`));
+  if (horarioRuta) l.push(`Fin estimado: ${horarioRuta.fin}`);
+  if (enlace) l.push(`Google Maps: ${enlace}`);
+  return l.join("\n");
+}

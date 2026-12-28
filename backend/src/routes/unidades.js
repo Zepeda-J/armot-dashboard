@@ -58,4 +58,29 @@ router.post("/importar", requireAuth, requireRole("admin"), requireDb, async (re
   } catch (e) { next(e); }
 });
 
+// PUT /api/unidades/:clave  — corrige los datos o las coordenadas de una unidad (solo admin).
+router.put("/:clave", requireAuth, requireRole("admin"), requireDb, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const lat = Number(b.latitud), lon = Number(b.longitud);
+    const denominacion = texto(b.denominacion, 300);
+    if (!denominacion) return res.status(400).json({ error: "El nombre es obligatorio." });
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return res.status(400).json({ error: "Las coordenadas no son válidas." });
+    const enlace = texto(b.enlace, 500);
+    const r = await query(
+      `update unidades_medicas set denominacion = $1, region = $2, latitud = $3, longitud = $4, enlace = $5, es_hospital = $6, actualizado_en = now() where clave = $7`,
+      [denominacion, texto(b.region, 120), lat, lon, /^https?:\/\//i.test(enlace) ? enlace : "", !!b.esHospital, req.params.clave]);
+    if (!r.rowCount) return res.status(404).json({ error: "La unidad ya no existe." });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+router.delete("/:clave", requireAuth, requireRole("admin"), requireDb, async (req, res, next) => {
+  try {
+    const r = await query("delete from unidades_medicas where clave = $1", [req.params.clave]);
+    if (!r.rowCount) return res.status(404).json({ error: "La unidad ya no existe." });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 module.exports = router;
