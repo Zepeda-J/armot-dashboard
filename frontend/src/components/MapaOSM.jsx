@@ -26,7 +26,7 @@ function encajar(puntos, w, h, pad = 48) {
   return { z: ZMIN, lat, lon };
 }
 
-export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520, capa = "calles", circulo = null, yo = null }) {
+export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520, capa = "calles", circulo = null, yo = null, equipos = null }) {
   const cont = useRef(null);
   const [tam, setTam] = useState({ w: 800, h: alto });
   const [vista, setVista] = useState({ z: 5, lat: 23.6, lon: -102.5 });
@@ -121,7 +121,7 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
   for (const p of puntos) {
     const s = pant(p.latitud, p.longitud);
     if (s.x < -margen || s.y < -margen || s.x > tam.w + margen || s.y > tam.h + margen) continue;
-    if (idsParada.has(p.clave) || p.clave === seleccionada || vista.z >= 15) { sueltos.push({ p, s }); continue; }
+    if (idsParada.has(p.clave) || equipos?.mapa?.has(p.clave) || p.clave === seleccionada || vista.z >= 15) { sueltos.push({ p, s }); continue; }
     const k = `${Math.floor(s.x / 56)}:${Math.floor(s.y / 56)}`;
     const g = grupos.get(k) || { items: [], x: 0, y: 0 };
     g.items.push(p); g.x += s.x; g.y += s.y;
@@ -147,8 +147,11 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
       <div className="osm-tiles" aria-hidden="true">
         {tiles.map((t) => <img key={t.k} src={t.src} alt="" draggable={false} style={{ left: t.left, top: t.top }} width={TS} height={TS} />)}
       </div>
-      {(lineas || cir) && (
+      {(lineas || cir || equipos) && (
         <svg className="osm-ruta" width={tam.w} height={tam.h} aria-hidden="true">
+          {equipos?.lineas?.map((l, i) => (
+            <polyline key={`eq${i}`} points={l.pts.map((q) => { const t = pant(q.latitud, q.longitud); return `${t.x.toFixed(1)},${t.y.toFixed(1)}`; }).join(" ")} fill="none" stroke={l.color} strokeWidth="3" strokeOpacity=".75" strokeDasharray="7 5" strokeLinecap="round" strokeLinejoin="round" />
+          ))}
           {cir && <circle cx={cir.x} cy={cir.y} r={cir.r} className="osm-radio" />}
           {lineas && <polyline points={lineas} className="osm-ruta-base" />}
           {lineas && <polyline points={lineas} className={`osm-ruta-linea${ruta.estimada ? " est" : ""}`} />}
@@ -160,11 +163,12 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
       ))}
       {[...individuales, ...sueltos].map(({ p, s }) => {
         const num = idsParada.get(p.clave);
+        const eq = equipos?.mapa?.get(p.clave);
         return (
-          <button key={p.clave} type="button" style={{ left: s.x, top: s.y }}
+          <button key={p.clave} type="button" style={eq && !num ? { left: s.x, top: s.y, background: eq.color, width: 22, height: 22, margin: "-11px 0 0 -11px", zIndex: 3 } : { left: s.x, top: s.y }}
             className={`osm-pin${p.esHospital ? " hosp" : ""}${p.clave === seleccionada ? " sel" : ""}${num ? " parada" : ""}`}
             onClick={() => onElegir?.(p)} title={p.denominacion} aria-label={`${p.denominacion}${num ? `, parada ${num}` : ""}`}>
-            {num ? num : ""}
+            {num ? num : eq ? eq.n : ""}
           </button>
         );
       })}
