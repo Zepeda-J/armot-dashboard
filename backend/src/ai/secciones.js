@@ -5,6 +5,7 @@
 // Privacidad: correo y teléfono del personal NO se envían al proveedor de IA salvo que pongas
 // AI_INCLUIR_CONTACTO=true en backend/.env. Las fotos y los hashes de contraseña nunca se envían.
 const { query, configurado } = require("../db/supabase");
+const { puede } = require("../lib/permisos");
 
 const DIAS_POR_VENCER = 90;
 const MAX_FILAS = 25;
@@ -118,15 +119,17 @@ async function seccionAcuerdos(claves) {
 }
 
 // Devuelve el texto con todas las secciones; si una falla (tabla vacía o sin crear) se avisa y las demás siguen.
-async function contextoSecciones(pregunta) {
+async function contextoSecciones(pregunta, permisos) {
+  const ok = (tab) => !permisos || puede(permisos, tab, "lectura");
   if (!configurado()) return "(Las demás pestañas no están disponibles: falta configurar Supabase.)";
   const claves = palabrasClave(pregunta);
   const partes = [];
-  for (const [nombre, fn] of [
-    ["Coordinadores y Administración", () => seccionPersonal(pregunta, claves)],
-    ["Seguimiento de facturación", () => seccionFacturacion(claves)],
-    ["Acuerdos", () => seccionAcuerdos(claves)],
+  for (const [nombre, fn, permitido] of [
+    ["Coordinadores y Administración", () => seccionPersonal(pregunta, claves), ok("coordinadores") && ok("administracion")],
+    ["Seguimiento de facturación", () => seccionFacturacion(claves), ok("facturacion")],
+    ["Acuerdos", () => seccionAcuerdos(claves), ok("acuerdos")],
   ]) {
+    if (!permitido) { partes.push(`(${nombre}: este usuario no tiene permiso para consultar esta información; no la menciones ni la infieras.)`); continue; }
     try {
       partes.push(await fn());
     } catch (e) {

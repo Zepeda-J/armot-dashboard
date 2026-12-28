@@ -4,6 +4,7 @@ const { requireAuth, requireRole } = require("../middleware/auth");
 const { valoresDisponibles, resumenPorDimension, interpretarSalida } = require("../ai/graficas");
 const { contextoSecciones } = require("../ai/secciones");
 const { obtenerFilas } = require("../db/fuenteServicios");
+const { puede } = require("../lib/permisos");
 
 const num = (v) => {
   const n = Number(v);
@@ -38,7 +39,7 @@ Reglas para "graficas":
 - Las gráficas SOLO pueden construirse con los datos de contratos/servicios (dimensiones y métricas de arriba). Para Coordinadores, Administración, facturación o acuerdos responde con texto y tablas y deja "graficas": [].
 - En "respuesta" comenta lo que muestran las gráficas usando las cifras de las TABLAS POR DIMENSIÓN, sin repetir toda la tabla.`;
 
-async function construirContexto(pregunta, historial, filas) {
+async function construirContexto(pregunta, historial, filas, permisos) {
   const sumar = (k) => filas.reduce((a, f) => a + num(f[k]), 0);
   const unicos = (k) => new Set(filas.map((f) => String(f[k] ?? "").trim()).filter(Boolean)).size;
   const dinero = (n) => `$${n.toLocaleString("es-MX", { minimumFractionDigits: 2 })}`;
@@ -51,7 +52,7 @@ async function construirContexto(pregunta, historial, filas) {
     : [];
   if (!muestra.length) muestra = filas.slice(0, 15);
 
-  const otrasPestanas = await contextoSecciones(pregunta);
+  const otrasPestanas = await contextoSecciones(pregunta, permisos);
 
   const conversacion = historial.length
     ? `\n--- CONVERSACIÓN PREVIA (para entender preguntas de seguimiento) ---\n${historial.map((m) => `${m.role === "user" ? "Usuario" : "Asistente"}: ${m.content}`).join("\n")}\n`
@@ -261,8 +262,10 @@ router.post("/chat", requireAuth, requireRole("admin", "usuario"), async (req, r
   // dejaba la petición colgada y, en Node 15+, podía tumbar el proceso del backend.
   let filas, prompt;
   try {
-    ({ filas } = await obtenerFilas());
-    prompt = await construirContexto(pregunta.trim(), historial, filas);
+    // Solo ve contratos quien tiene permiso en Resumen Global o Contratos; las demás secciones se filtran en contextoSecciones.
+    const verContratos = puede(req.usuario.permisos, "resumen", "lectura") || puede(req.usuario.permisos, "contratos", "lectura");
+    ({ filas } = verContratos ? await obtenerFilas() : { filas: [] });
+    prompt = await construirContexto(pregunta.trim(), historial, filas, req.usuario.permisos);
   } catch (e) {
     console.error("[IA] no se pudo preparar el contexto de datos:", e.message);
     return res.status(e.status || 500).json({

@@ -9,6 +9,7 @@ const correo = require("../services/correo");
 const router = express.Router();
 const MIN_RESET = 30;
 const MIN_CODIGO = 15;
+const FALSO_HASH = bcrypt.hashSync("no-existe-" + Date.now(), 10);
 const hoyPlus = (min) => new Date(Date.now() + min * 60000);
 
 const firmar = (r) =>
@@ -25,11 +26,18 @@ router.post("/login", async (req, res, next) => {
   try {
     const { usuario, password } = req.body || {};
     if (!usuario || !password) return res.status(400).json({ error: "Usuario y contraseña son obligatorios." });
-    if (!S.limitar(`login:${req.ip}`, 20, 15 * 60000)) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
+    const nombre = String(usuario).trim().slice(0, 80);
+    // Solo los intentos FALLIDOS cuentan (por IP y por usuario), para no bloquear a quien comparte IP en la oficina.
+    if (S.bloqueado(`login-ip:${req.ip}`, 30, 15 * 60000) || S.bloqueado(`login-u:${nombre.toLowerCase()}`, 10, 15 * 60000)) {
+      return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
+    }
 
-    const { rows } = await query("select * from usuarios where usuario = $1", [String(usuario).trim()]);
+    const { rows } = await query("select * from usuarios where usuario = $1", [nombre]);
     const r = rows[0];
-    if (!r || r.activo === false || !bcrypt.compareSync(String(password), r.password_hash)) {
+    // Se compara siempre contra un hash (aunque el usuario no exista) para que el tiempo de respuesta no delate qué usuarios existen.
+    const ok = bcrypt.compareSync(String(password), r?.password_hash || FALSO_HASH);
+    if (!r || r.activo === false || !ok) {
+      S.fallo(`login-ip:${req.ip}`); S.fallo(`login-u:${nombre.toLowerCase()}`);
       return res.status(401).json({ error: "Usuario o contraseña incorrectos." });
     }
     const { cargarContexto } = require("../middleware/auth");
@@ -63,9 +71,9 @@ router.post("/olvide", async (req, res, next) => {
       const token = S.tokenAleatorio();
       await query("update tokens_correo set usado = true where usuario = $1 and tipo = 'reset' and not usado", [u.usuario]);
       await query("insert into tokens_correo (usuario, tipo, hash, correo, expira) values ($1,'reset',$2,$3,$4)", [u.usuario, S.sha256(token), u.correo, hoyPlus(MIN_RESET)]);
-      try {
-        await correo.enviar({ para: u.correo, ...correo.correoRestablecer({ usuario: u.usuario, token, minutos: MIN_RESET }) });
-      } catch (e) { console.error("[auth] no se pudo enviar el correo de restablecimiento:", e.message); }
+      // Sin await: así la respuesta tarda igual exista o no la cuenta.
+      correo.enviar({ para: u.correo, ...correo.correoRestablecer({ usuario: u.usuario, token, minutos: MIN_RESET }) })
+        .catch((e) => console.error("[auth] no se pudo enviar el correo de restablecimiento:", e.message));
     }
     res.json(generico);
   } catch (e) { next(e); }
