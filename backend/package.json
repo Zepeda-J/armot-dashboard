@@ -6,6 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node src/server.js",
+    "test": "node --test tests/*.test.js",
     "dev": "node --watch src/server.js",
     "seed": "node src/db/seed.js",
     "migrar": "node scripts/migrar_sqlite_a_supabase.js"

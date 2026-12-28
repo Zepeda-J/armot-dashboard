@@ -21,6 +21,17 @@ function descargarCsv(nombre, filas) {
   URL.revokeObjectURL(a.href);
 }
 
+// Rectángulo aproximado de México: fuera de él casi siempre hay un error de captura (latitud/longitud invertidas o sin signo).
+const enMexico = (u) => u.latitud >= 14 && u.latitud <= 33 && u.longitud >= -119 && u.longitud <= -86;
+
+function bajarPlantilla() {
+  descargarCsv("plantilla-unidades.csv", [
+    ["CLAVE", "DENOMINACION", "REGION", "LATITUD", "LONGITUD", "Google_Maps_Link", "Es_Hospital"],
+    ["U001", "CENTRO DE SALUD EJEMPLO", "CDMX", 19.4326, -99.1332, "https://maps.google.com/?q=19.4326,-99.1332", "NO"],
+    ["U002", "HOSPITAL GENERAL EJEMPLO", "CDMX", 19.3910, -99.2837, "", "SI"],
+  ]);
+}
+
 function CargaUnidades({ onCerrar, onListo }) {
   const [lectura, setLectura] = useState(null);
   const [modo, setModo] = useState("reemplazar");
@@ -41,7 +52,7 @@ function CargaUnidades({ onCerrar, onListo }) {
     setEnviando(true); setError("");
     try {
       const r = await api.importarUnidades(lectura.unidades, modo);
-      onListo(`${r.guardadas} unidad(es) guardadas${r.descartadas ? `, ${r.descartadas} descartada(s)` : ""}.`);
+      onListo(`${r.guardadas} unidad(es) guardadas${r.descartadas ? `, ${r.descartadas} descartada(s)` : ""}.${r.totalFueraDeMexico ? ` ⚠️ ${r.totalFueraDeMexico} quedaron con coordenadas fuera de México; revísalas.` : ""}`);
       onCerrar();
     } catch (x) { setError(x.message); setEnviando(false); }
   }
@@ -52,12 +63,21 @@ function CargaUnidades({ onCerrar, onListo }) {
           Archivo Excel (.xlsx) o CSV con las columnas <b>CLAVE, DENOMINACION, REGION, LATITUD, LONGITUD, Google_Maps_Link</b> y, si lo tienes, <b>Es_Hospital</b>.
           Sin esa última, se considera hospital si el nombre contiene HOSPITAL, GENERAL, MATERNO o ESPECIALIDAD.
         </p>
-        <input className="input" type="file" accept=".xlsx,.csv,text/csv" onChange={elegir} />
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input className="input" style={{ flex: 1, minWidth: 200 }} type="file" accept=".xlsx,.csv,text/csv" onChange={elegir} />
+          <button type="button" className="btn" onClick={bajarPlantilla}>⬇ Plantilla CSV</button>
+        </div>
         {lectura && (
           <div className="nota">
             <b>{lectura.nombre}</b>: {lectura.unidades.length} unidades válidas{lectura.descartadas ? `, ${lectura.descartadas} fila(s) sin coordenadas o clave (se omitirán)` : ""}.
           </div>
         )}
+        {lectura && (() => {
+          const raras = lectura.unidades.filter((u) => !enMexico(u));
+          return raras.length ? (
+            <div className="error-msg">⚠️ {raras.length} unidad(es) tienen coordenadas fuera de México (por ejemplo: {raras.slice(0, 3).map((u) => u.clave).join(", ")}). Revisa que la latitud y la longitud no estén invertidas ni sin el signo negativo.</div>
+          ) : null;
+        })()}
         {lectura && (
           <label className="field"><span className="field-label">¿Qué hacer con las unidades que ya existen?</span>
             <select className="select" value={modo} onChange={(e) => setModo(e.target.value)}>
@@ -85,7 +105,7 @@ function EditarUnidad({ unidad, onCerrar, onGuardado, onEliminado }) {
   const set = (k, x) => setV((p) => ({ ...p, [k]: x }));
   async function guardar() {
     setOcupado(true); setError("");
-    try { await api.actualizarUnidad(unidad.clave, { ...v, latitud: Number(v.latitud), longitud: Number(v.longitud) }); onGuardado(); onCerrar(); }
+    try { const r = await api.actualizarUnidad(unidad.clave, { ...v, latitud: Number(v.latitud), longitud: Number(v.longitud) }); onGuardado(r); onCerrar(); }
     catch (e) { setError(e.message); setOcupado(false); }
   }
   async function eliminar() {
@@ -510,7 +530,7 @@ export default function MapaUnidades({ esAdmin }) {
       )}
 
       {carga && <CargaUnidades onCerrar={() => setCarga(false)} onListo={(m) => { setAviso(m); cargar(); }} />}
-      {editando && <EditarUnidad unidad={editando} onCerrar={() => setEditando(null)} onGuardado={() => { setAviso("Unidad actualizada."); setSel(null); cargar(); }} onEliminado={() => { setAviso("Unidad eliminada."); setSel(null); setParadas((ps) => ps.filter((p) => p.clave !== editando.clave)); cargar(); }} />}
+      {editando && <EditarUnidad unidad={editando} onCerrar={() => setEditando(null)} onGuardado={(r) => { setAviso(r?.fueraDeMexico ? "Unidad actualizada, pero sus coordenadas quedaron fuera de México: revísalas." : "Unidad actualizada."); setSel(null); cargar(); }} onEliminado={() => { setAviso("Unidad eliminada."); setSel(null); setParadas((ps) => ps.filter((p) => p.clave !== editando.clave)); cargar(); }} />}
     </div>
   );
 }

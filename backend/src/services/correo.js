@@ -30,6 +30,7 @@ async function enviar({ para, asunto, html, texto }) {
   if (process.env.BREVO_API_KEY) {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
+      signal: AbortSignal.timeout(12000),
       headers: { "api-key": process.env.BREVO_API_KEY, "Content-Type": "application/json", accept: "application/json" },
       body: JSON.stringify({ sender: separarRemitente(FROM()), to: [{ email: para }], subject: asunto, htmlContent: html, textContent: texto }),
     });
@@ -49,6 +50,7 @@ async function enviar({ para, asunto, html, texto }) {
   }
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: AbortSignal.timeout(12000),
     headers: { Authorization: `Bearer ${llave}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: FROM(), to: [para], subject: asunto, html, text: texto }),
   });

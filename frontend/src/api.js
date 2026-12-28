@@ -19,6 +19,23 @@ function avisoLento(mostrar) {
 }
 let pendientesLentas = 0;
 
+// En vez de recargar de golpe (y perder lo que se estaba escribiendo), avisa y deja elegir cuándo volver a entrar.
+function avisoSesionCaducada() {
+  if (typeof document === "undefined" || document.getElementById("armot-caducada")) return;
+  const el = document.createElement("div");
+  el.id = "armot-caducada";
+  el.setAttribute("role", "alertdialog");
+  el.style.cssText = "position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:10000;background:#1f2a44;color:#fff;padding:12px 16px;border-radius:12px;font:600 .88rem system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4);display:flex;gap:12px;align-items:center;max-width:92vw";
+  const t = document.createElement("span");
+  t.textContent = "Tu sesión caducó. Copia lo que estabas escribiendo y vuelve a entrar.";
+  const b = document.createElement("button");
+  b.textContent = "Iniciar sesión";
+  b.style.cssText = "background:#fff;color:#1f2a44;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer";
+  b.onclick = () => window.location.reload();
+  el.append(t, b);
+  document.body.appendChild(el);
+}
+
 async function solicitud(ruta, opciones = {}) {
   const token = obtenerToken();
   // Render (plan gratuito) tarda hasta ~1 min en despertar: se espera, pero con aviso claro si no responde.
@@ -47,8 +64,8 @@ async function solicitud(ruta, opciones = {}) {
   if (respuesta.status === 401 && !ruta.startsWith("/auth/login")) {
     localStorage.removeItem("armot_token");
     localStorage.removeItem("armot_usuario");
-    window.location.reload();
-    throw new Error("Sesión expirada.");
+    avisoSesionCaducada();
+    throw new Error("Tu sesión caducó. Inicia sesión de nuevo para continuar.");
   }
 
   const datos = await respuesta.json().catch(() => ({}));
@@ -76,6 +93,7 @@ export const api = {
 
   // --- Administración (solo admin) ---
   adminCatalogo: () => solicitud("/admin/catalogo"),
+  adminBitacora: (limite = 100) => solicitud(`/admin/bitacora?limite=${limite}`),
   adminUsuarios: () => solicitud("/admin/usuarios"),
   adminCrearUsuario: (d) => solicitud("/admin/usuarios", json("POST", d)),
   adminEditarUsuario: (u, d) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}`, json("PUT", d)),
@@ -86,7 +104,6 @@ export const api = {
   adminGuardarPermisos: (u, overrides) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}/permisos`, json("PUT", { overrides })),
   adminRestablecerPermisos: (u) => solicitud(`/admin/usuarios/${encodeURIComponent(u)}/permisos`, { method: "DELETE" }),
   obtenerServicios: () => solicitud("/servicios"),
-  importarServicios: (filas, modo) => solicitud("/servicios/importar", json("POST", { filas, modo })),
   preguntarIA: (pregunta, historial = []) => solicitud("/ai/chat", json("POST", { pregunta, historial })),
   obtenerArbolDrive: () => solicitud("/drive/tree"),
 

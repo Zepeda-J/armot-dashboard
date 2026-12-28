@@ -12,7 +12,6 @@ import Detalle from "../components/charts/Detalle";
 import Pareto from "../components/charts/Pareto";
 import Distribucion from "../components/charts/Distribucion";
 import Vencimientos from "../components/charts/Vencimientos";
-import ImportarServicios from "../components/ImportarServicios";
 import GridContratos from "../components/charts/GridContratos";
 import MapaMexico from "../components/MapaMexico";
 import RiesgoCrecimiento from "../components/RiesgoCrecimiento";
@@ -150,7 +149,6 @@ export default function ResumenGlobal({ esAdmin }) {
   const [vista, setVista] = useState("Composición");
   const [ampliado, setAmpliado] = useState(false);
   const [analisis, setAnalisis] = useState("Pareto");
-  const [importando, setImportando] = useState(false);
   const [fuente, setFuente] = useState("Supabase");
   const [origen, setOrigen] = useState("");
   const [aviso, setAviso] = useState("");
@@ -282,7 +280,6 @@ export default function ResumenGlobal({ esAdmin }) {
         anios={anios} periodo={periodo} setPeriodo={setPeriodo} filtros={filtros} setFiltros={setFiltros} opcionesPor={opcionesPor}
         total={dfPeriodo.length} visibles={df.length} onActualizar={() => { cargar(); setActualizaciones((n) => n + 1); }} cargando={cargando}
         onCsv={() => descargarCsv(df)} hayDatos={df.length > 0}
-        extra={esAdmin && origen === "servicios" ? <button type="button" className="btn" onClick={() => { setImportando(true); }}>⬆ Cargar Excel/CSV</button> : null}
       />
       <div className="fb-resumen" aria-label="Resumen de la vista">
         {resumenChips.map(([i, v, e]) => <span key={e}><span aria-hidden="true">{i}</span> <b>{v}</b> {e}</span>)}
@@ -427,12 +424,6 @@ export default function ResumenGlobal({ esAdmin }) {
         </div>
       </div>
 
-      {importando && (
-        <ImportarServicios
-          onCerrar={() => setImportando(false)}
-          onListo={(n) => { setImportando(false); setAviso(`✅ Se cargaron ${n} registros en Supabase.`); setPeriodo(null); setFiltros(SIN_FILTROS); cargar(); }}
-        />
-      )}
 
       {ampliado && (
         <Modal titulo="🔍 Vista ampliada" onClose={() => setAmpliado(false)}>

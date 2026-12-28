@@ -1,7 +1,7 @@
 // Tableros editables (Seguimiento de facturación y Acuerdos y convenios).
 // Cada fila vive en `tablero_filas` (tablero, datos JSONB, creado_por, actualizado_en), igual que en el Streamlit.
 const express = require("express");
-const { query, requireDb } = require("../db/supabase");
+const { query, getPool, requireDb } = require("../db/supabase");
 const { requireAuth } = require("../middleware/auth");
 const P = require("../lib/permisos");
 
@@ -143,11 +143,23 @@ router.post("/:clave", ...editar, nivelCrear, async (req, res, next) => {
         if (falta) return res.status(400).json({ error: `El campo "${falta.n}" es obligatorio.` });
       }
     }
-    for (const f of filas) {
-      await query(
-        "insert into tablero_filas (tablero, datos, creado_por) values ($1, $2::jsonb, $3)",
-        [req.params.clave, JSON.stringify(f), req.usuario.usuario || null]
-      );
+    // Por lotes y en una transacción: o se guardan todas las filas o ninguna.
+    const cli = await getPool().connect();
+    try {
+      await cli.query("begin");
+      for (let i = 0; i < filas.length; i += 200) {
+        const lote = filas.slice(i, i + 200).map((f) => JSON.stringify(f));
+        await cli.query(
+          "insert into tablero_filas (tablero, datos, creado_por) select $1, d::jsonb, $2 from unnest($3::text[]) as d",
+          [req.params.clave, req.usuario.usuario || null, lote]
+        );
+      }
+      await cli.query("commit");
+    } catch (e) {
+      await cli.query("rollback").catch(() => {});
+      throw e;
+    } finally {
+      cli.release();
     }
     res.status(201).json({ ok: true, agregadas: filas.length });
   } catch (e) { next(e); }
