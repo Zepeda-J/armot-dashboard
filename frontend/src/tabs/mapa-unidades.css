@@ -20,3 +20,19 @@
 .mu-guardar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 8px; border-top: 1px dashed var(--border); }
 .mu-guardar .input { flex: 1 1 220px; min-width: 0; }
 .mu-guardar .select { max-width: 230px; }
+
+/* Plan de equipos */
+.mu-tabla-w { overflow-x: auto; }
+.mu-tabla { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.mu-tabla th, .mu-tabla td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.mu-tabla th { color: var(--muted); font-weight: 600; font-size: .74rem; }
+.mu-tabla tbody tr { cursor: pointer; }
+.mu-tabla tbody tr:hover { background: var(--tint); }
+.mu-tabla tr.on { background: var(--tint); box-shadow: inset 3px 0 0 var(--blue); }
+.mu-tabla tr.ok td:last-child { color: var(--green); font-weight: 700; }
+.mu-equipos { display: grid; gap: 8px; }
+.mu-equipo { border: 1px solid var(--border); border-left: 5px solid var(--blue); border-radius: 10px; padding: 8px 12px; display: grid; gap: 4px; }
+.mu-equipo-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .84rem; }
+.mu-equipo-cab i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.mu-equipo-cab span { color: var(--muted); }
+.mu-equipo-b { display: flex; gap: 8px; align-items: center; font-size: .84rem; flex-wrap: wrap; }

@@ -3,6 +3,7 @@ import { api } from "../api";
 import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import MapaOSM from "../components/MapaOSM";
+import { compararPlanes } from "../lib/planEquipos";
 import { calcularRuta, conDistancia, enlaceGoogleRuta, fmtKm, fmtTiempo, horario, leerArchivoUnidades, optimizarOrden, textoRuta } from "../lib/unidades";
 import "./mapa-unidades.css";
 
@@ -152,6 +153,7 @@ export default function MapaUnidades({ esAdmin }) {
   const [nombreRuta, setNombreRuta] = useState("");
   const [editando, setEditando] = useState(null);
   const [geoMsg, setGeoMsg] = useState("");
+  const [plan, setPlan] = useState({ alcance: "filtradas", maxPers: 6, dias: 1, jornadaH: 8, resultado: null, elegido: null, calculando: false });
 
   const cargar = () => {
     setEstado((s) => ({ ...s, cargando: true }));
@@ -206,6 +208,34 @@ export default function MapaUnidades({ esAdmin }) {
   const enRuta = (u) => paradas.some((p) => p.clave === u.clave);
   const alternar = (u) => setParadas((ps) => (ps.some((p) => p.clave === u.clave) ? ps.filter((p) => p.clave !== u.clave) : [...ps, u]));
   const subir = (i, d) => setParadas((ps) => { const n = [...ps]; const j = i + d; if (j < 0 || j >= n.length) return ps; [n[i], n[j]] = [n[j], n[i]]; return n; });
+  const planOpc = { minParada: Number(minParada) || 0, jornadaH: Number(plan.jornadaH) || 8, velocidad: 35, dias: Math.max(1, Number(plan.dias) || 1) };
+  function calcularPlan() {
+    const base = plan.alcance === "todas" ? estado.unidades : filtradas;
+    if (!base.length) return setAviso("No hay unidades en el alcance elegido.");
+    if (base.length > 600 && !window.confirm(`Son ${base.length} unidades; el cálculo puede tardar unos segundos. ¿Continuar?`)) return;
+    setPlan((p) => ({ ...p, calculando: true }));
+    setTimeout(() => {
+      const r = compararPlanes(base, Number(plan.maxPers) || 1, planOpc);
+      setPlan((p) => ({ ...p, calculando: false, resultado: { ...r, total: base.length }, elegido: r.sugerido || r.planes.length }));
+    }, 30);
+  }
+  const planElegido = plan.resultado?.planes.find((x) => x.personas === plan.elegido) || null;
+  const equiposMapa = useMemo(() => {
+    if (!planElegido) return null;
+    const mapa = new Map();
+    planElegido.equipos.forEach((e) => e.orden.forEach((u, i) => mapa.set(u.clave, { color: e.color, n: i + 1 })));
+    return { mapa, lineas: planElegido.equipos.map((e) => ({ color: e.color, pts: e.orden })) };
+  }, [planElegido]);
+  function cargarEquipo(e) {
+    setParadas(e.orden); setSalirDeAqui(false); setAjuste((n) => n + 1);
+    setAviso(`Persona ${e.id} cargada como ruta (${e.orden.length} unidades). Puedes optimizarla con rutas reales.`);
+  }
+  function csvPlan() {
+    if (!planElegido) return;
+    const filas = [["Persona", "Orden", "Clave", "Unidad", "Región", "Hospital", "Latitud", "Longitud"]];
+    planElegido.equipos.forEach((e) => e.orden.forEach((u, i) => filas.push([`Persona ${e.id}`, i + 1, u.clave, u.denominacion, u.region, u.esHospital ? "SI" : "NO", u.latitud, u.longitud])));
+    descargarCsv(`plan-${planElegido.personas}-personas.csv`, filas);
+  }
   const enlace = enlaceGoogleRuta(efectivas, { regresar });
   const demasiadas = efectivas.length + (regresar ? 1 : 0) > 11;
   const MAX_LOTE = 25;
@@ -320,7 +350,7 @@ export default function MapaUnidades({ esAdmin }) {
           <div className="mu-der">
             <div className="mu-mapa">
               <MapaOSM puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480} capa={capa}
-                circulo={centro ? { latitud: centro.latitud, longitud: centro.longitud, km: radio } : null} yo={yo} onElegir={(u) => setSel(u)} />
+                circulo={centro ? { latitud: centro.latitud, longitud: centro.longitud, km: radio } : null} yo={yo} equipos={equiposMapa} onElegir={(u) => setSel(u)} />
               <div className="mu-capas" role="group" aria-label="Tipo de mapa">
                 <button className={capa === "calles" ? "on" : ""} aria-pressed={capa === "calles"} onClick={() => setCapa("calles")}>Mapa</button>
                 <button className={capa === "satelite" ? "on" : ""} aria-pressed={capa === "satelite"} onClick={() => setCapa("satelite")}>Satélite</button>
@@ -424,6 +454,55 @@ export default function MapaUnidades({ esAdmin }) {
                 )}
               </div>
               <p className="nota" style={{ margin: 0 }}>Las rutas guardadas se quedan en este navegador.</p>
+            </section>
+
+            <section className="mu-ruta" aria-label="Plan de equipos">
+              <div className="mu-ruta-cab"><h3>👥 Plan de equipos</h3><span className="toolbar-sp" />{planElegido && <button className="btn" onClick={() => setPlan((p) => ({ ...p, resultado: null, elegido: null }))}>Quitar plan</button>}</div>
+              <p className="nota" style={{ margin: 0 }}>Calcula cuántas personas necesitas para visitar todas las unidades y cómo repartirlas. Es una estimación (distancia en línea recta × 1.3 a 35 km/h); usa los «min por unidad» de la ruta.</p>
+              <div className="mu-opc">
+                <label className="mu-num">Unidades
+                  <select className="select" value={plan.alcance} onChange={(e) => setPlan((p) => ({ ...p, alcance: e.target.value }))} aria-label="Alcance del plan">
+                    <option value="filtradas">Las visibles ({filtradas.length})</option>
+                    <option value="todas">Todas ({estado.unidades.length})</option>
+                  </select></label>
+                <label className="mu-num">Hasta <input className="input" type="number" min="1" max="12" value={plan.maxPers} onChange={(e) => setPlan((p) => ({ ...p, maxPers: e.target.value }))} aria-label="Máximo de personas" /> personas</label>
+                <label className="mu-num">En <input className="input" type="number" min="1" max="60" value={plan.dias} onChange={(e) => setPlan((p) => ({ ...p, dias: e.target.value }))} aria-label="Días disponibles" /> día(s)</label>
+                <label className="mu-num">Jornada <input className="input" type="number" min="1" max="16" step="0.5" value={plan.jornadaH} onChange={(e) => setPlan((p) => ({ ...p, jornadaH: e.target.value }))} aria-label="Horas por jornada" /> h</label>
+                <button className="btn btn-primary" onClick={calcularPlan} disabled={plan.calculando}>{plan.calculando ? "Calculando…" : "Calcular propuesta"}</button>
+              </div>
+              {plan.resultado && (
+                <>
+                  <p className="nota" style={{ margin: 0 }}>
+                    {plan.resultado.sugerido
+                      ? <>Para visitar {plan.resultado.total} unidades en {planOpc.dias} día(s), se sugiere <b>{plan.resultado.sugerido} {plan.resultado.sugerido === 1 ? "persona" : "personas"}</b>.</>
+                      : <>Con hasta {plan.resultado.planes.length} personas no se terminan las {plan.resultado.total} unidades en {planOpc.dias} día(s): sube el máximo de personas o los días.</>}
+                  </p>
+                  <div className="mu-tabla-w"><table className="mu-tabla">
+                    <thead><tr><th>Personas</th><th>Unid. c/u</th><th>Jornada más larga</th><th>Días</th><th>Km totales</th><th /></tr></thead>
+                    <tbody>
+                      {plan.resultado.planes.map((x) => (
+                        <tr key={x.personas} className={`${plan.elegido === x.personas ? "on" : ""}${x.dias <= planOpc.dias ? " ok" : ""}`} onClick={() => setPlan((p) => ({ ...p, elegido: x.personas }))}>
+                          <td><b>{x.personas}</b>{plan.resultado.sugerido === x.personas ? " ⭐" : ""}</td>
+                          <td>{Math.min(...x.equipos.map((e) => e.unidades))}–{Math.max(...x.equipos.map((e) => e.unidades))}</td>
+                          <td>{fmtTiempo(x.jornadaMaxMin * 60)}</td><td>{x.dias}</td><td>{fmtKm(x.kmTotal)}</td>
+                          <td>{x.dias <= planOpc.dias ? "✓ cumple" : ""}</td>
+                        </tr>
+                      ))}
+                    </tbody></table></div>
+                </>
+              )}
+              {planElegido && (
+                <div className="mu-equipos">
+                  {planElegido.equipos.map((e) => (
+                    <div key={e.id} className="mu-equipo" style={{ borderLeftColor: e.color }}>
+                      <div className="mu-equipo-cab"><i style={{ background: e.color }} /><b>Persona {e.id}</b><span>{e.unidades} unidades · {fmtKm(e.km)} · manejo {fmtTiempo(e.manejoMin * 60)} · atención {fmtTiempo(e.atencionMin * 60)}</span></div>
+                      <div className="mu-equipo-b"><span><b>{fmtTiempo(e.totalMin * 60)}</b> en total{e.dias > 1 ? ` · ${e.dias} días` : ""}</span><span className="toolbar-sp" />
+                        <button className="btn" onClick={() => cargarEquipo(e)}>Cargar como ruta</button></div>
+                    </div>
+                  ))}
+                  <div className="mu-ruta-acc"><button className="btn" onClick={csvPlan}>⬇ CSV del plan</button></div>
+                </div>
+              )}
             </section>
           </div>
         </div>
