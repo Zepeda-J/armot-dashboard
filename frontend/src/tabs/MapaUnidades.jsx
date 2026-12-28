@@ -236,8 +236,14 @@ export default function MapaUnidades({ esAdmin }) {
     if (base.length > 600 && !window.confirm(`Son ${base.length} unidades; el cálculo puede tardar unos segundos. ¿Continuar?`)) return;
     setPlan((p) => ({ ...p, calculando: true }));
     setTimeout(() => {
-      const r = compararPlanes(base, Number(plan.maxPers) || 1, planOpc);
-      setPlan((p) => ({ ...p, calculando: false, resultado: { ...r, total: base.length }, elegido: r.sugerido || r.planes.length }));
+      try {
+        if (!base.length) throw new Error("no hay unidades para repartir (revisa los filtros).");
+        const r = compararPlanes(base, Number(plan.maxPers) || 1, planOpc);
+        setPlan((p) => ({ ...p, calculando: false, resultado: { ...r, total: base.length }, elegido: r.sugerido || r.planes.length }));
+      } catch (e) {
+        setPlan((p) => ({ ...p, calculando: false, resultado: null, elegido: null }));
+        setAviso(`No se pudo calcular el plan: ${e.message}`);
+      }
     }, 30);
   }
   const planElegido = plan.resultado?.planes.find((x) => x.personas === plan.elegido) || null;

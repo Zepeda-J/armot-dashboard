@@ -139,31 +139,37 @@ export function enlaceGoogleRuta(paradas, { regresar = false } = {}) {
 }
 
 /* ---------------------------------------------------------------- optimización y horarios */
-function costo(ruta, cerrada) {
-  let t = 0;
-  for (let i = 1; i < ruta.length; i++) t += haversine(ruta[i - 1], ruta[i]);
-  if (cerrada && ruta.length > 2) t += haversine(ruta[ruta.length - 1], ruta[0]);
-  return t;
-}
-
 /**
  * Mejora el orden de visita con vecino más cercano + 2-opt, dejando fija la primera parada.
  * Con `cerrada` (regresa al inicio) busca el ciclo más corto; si no, el recorrido abierto más corto.
+ * Cada cambio se evalúa solo con los tramos que se modifican y con distancias ya calculadas.
  */
 export function optimizarOrden(paradas, { cerrada = false } = {}) {
   if (paradas.length < 3) return paradas;
-  let mejor = ordenarCercania(paradas);
+  const base = ordenarCercania(paradas);
+  const n = base.length;
+  const D = new Float32Array(n * n);
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) D[i * n + j] = D[j * n + i] = haversine(base[i], base[j]);
+  const orden = base.map((_, i) => i);
+  const limite = Date.now() + 1500; // tope de seguridad para no congelar la pantalla
   let mejora = true, vueltas = 0;
   while (mejora && vueltas++ < 60) {
     mejora = false;
-    for (let i = 1; i < mejor.length - 1; i++) {
-      for (let j = i + 1; j < mejor.length; j++) {
-        const cand = [...mejor.slice(0, i), ...mejor.slice(i, j + 1).reverse(), ...mejor.slice(j + 1)];
-        if (costo(cand, cerrada) + 1e-9 < costo(mejor, cerrada)) { mejor = cand; mejora = true; }
+    for (let i = 1; i < n - 1 && Date.now() < limite; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const a = orden[i - 1], b = orden[i], c = orden[j];
+        const d = j + 1 < n ? orden[j + 1] : cerrada ? orden[0] : -1;
+        let delta = D[a * n + c] - D[a * n + b];
+        if (d >= 0) delta += D[b * n + d] - D[c * n + d];
+        if (delta < -1e-4) {
+          for (let x = i, y = j; x < y; x++, y--) { const t = orden[x]; orden[x] = orden[y]; orden[y] = t; }
+          mejora = true;
+        }
       }
     }
   }
-  return mejor;
+  return orden.map((i) => base[i]);
 }
 
 /** Km en línea recta desde un punto a cada unidad. */

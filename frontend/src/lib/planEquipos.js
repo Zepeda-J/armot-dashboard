@@ -54,36 +54,49 @@ function agrupar(unidades, k) {
   return grupos.filter((g) => g.length);
 }
 
-/** Carga estimada (minutos) de un grupo: atención + manejo. */
-function carga(g, minParada, velocidad) {
-  if (!g.length) return 0;
-  const orden = g.length < 3 ? g : ordenarCercania([g.reduce((m, u) => (u.latitud < m.latitud ? u : m), g[0]), ...g.filter((u, i, a) => u !== a.reduce((m, x) => (x.latitud < m.latitud ? x : m), a[0]))]);
-  return g.length * minParada + (kmCamino(orden) / velocidad) * 60;
+/** Cuánto se alarga (km en recta) un recorrido al insertar `u` en su mejor posición. */
+function mejorInsercion(ruta, u) {
+  let pos = ruta.length, d = ruta.length ? haversine(ruta[ruta.length - 1], u) : 0;
+  for (let i = 0; i < ruta.length; i++) {
+    const extra = i === 0 ? haversine(u, ruta[0]) : haversine(ruta[i - 1], u) + haversine(u, ruta[i]) - haversine(ruta[i - 1], ruta[i]);
+    if (extra < d) { d = extra; pos = i; }
+  }
+  return { pos, d };
 }
 
 /** Pasa unidades de fronteras del equipo más cargado a vecinos mientras baje la jornada más larga. */
 function equilibrar(grupos, minParada, velocidad) {
-  let g = grupos.map((x) => x.slice());
-  for (let it = 0; it < 120 && g.length > 1; it++) {
-    const cargas = g.map((x) => carga(x, minParada, velocidad));
+  const g = grupos.map((x) => ordenarCercania(x));
+  const minutos = (n, km) => n * minParada + ((km * FACTOR_CALLE) / velocidad) * 60;
+  const largo = (r) => r.reduce((s, u, i) => (i ? s + haversine(r[i - 1], u) : 0), 0);
+  const km = g.map(largo);
+  const tope = Math.min(600, g.reduce((s, x) => s + x.length, 0));
+  for (let it = 0; it < tope && g.length > 1; it++) {
+    const cargas = g.map((x, i) => minutos(x.length, km[i]));
     const max = Math.max(...cargas);
     const H = cargas.indexOf(max);
     if (g[H].length < 2) break;
-    const cH = centroide(g[H]);
     let mejor = null;
     for (let L = 0; L < g.length; L++) {
       if (L === H) continue;
       const cL = centroide(g[L]);
       // unidad de H más cercana al centro de L
       const u = g[H].reduce((m, x) => (haversine(cL, x) < haversine(cL, m) ? x : m), g[H][0]);
-      const nuevaH = g[H].filter((x) => x !== u), nuevaL = [...g[L], u];
-      const nuevoMax = Math.max(carga(nuevaH, minParada, velocidad), carga(nuevaL, minParada, velocidad));
-      const d = haversine(cH, cL);
-      if (nuevoMax < max - 1e-6 && (!mejor || nuevoMax < mejor.nuevoMax || (nuevoMax === mejor.nuevoMax && d < mejor.d))) mejor = { L, u, nuevoMax, d };
+      const k = g[H].indexOf(u);
+      const antes = g[H][k - 1], despues = g[H][k + 1];
+      let ahorro = 0;
+      if (antes) ahorro += haversine(antes, u);
+      if (despues) ahorro += haversine(u, despues);
+      if (antes && despues) ahorro -= haversine(antes, despues);
+      const ins = mejorInsercion(g[L], u);
+      const nuevoMax = Math.max(minutos(g[H].length - 1, km[H] - ahorro), minutos(g[L].length + 1, km[L] + ins.d));
+      if (nuevoMax < max - 1e-6 && (!mejor || nuevoMax < mejor.nuevoMax)) mejor = { L, u, k, ahorro, ins, nuevoMax };
     }
     if (!mejor) break;
-    g[H] = g[H].filter((x) => x !== mejor.u);
-    g[mejor.L] = [...g[mejor.L], mejor.u];
+    g[H].splice(mejor.k, 1);
+    km[H] -= mejor.ahorro;
+    g[mejor.L].splice(mejor.ins.pos, 0, mejor.u);
+    km[mejor.L] += mejor.ins.d;
   }
   return g;
 }
