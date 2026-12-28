@@ -26,7 +26,7 @@ function encajar(puntos, w, h, pad = 48) {
   return { z: ZMIN, lat, lon };
 }
 
-export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520, capa = "calles", circulo = null, yo = null, equipos = null }) {
+export default function MapaOSM({ limites = [], activos = [], puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520, capa = "calles", circulo = null, yo = null, equipos = null }) {
   const cont = useRef(null);
   const [tam, setTam] = useState({ w: 800, h: alto });
   const [vista, setVista] = useState({ z: 5, lat: 23.6, lon: -102.5 });
@@ -147,6 +147,15 @@ export default function MapaOSM({ puntos, paradas = [], ruta = null, seleccionad
       <div className="osm-tiles" aria-hidden="true">
         {tiles.map((t) => <img key={t.k} src={t.src} alt="" draggable={false} style={{ left: t.left, top: t.top }} width={TS} height={TS} />)}
       </div>
+      <svg width={tam.w} height={tam.h} style={{ position: "absolute", inset: 0, pointerEvents: "none" }} aria-hidden="true">
+        {limites.map((m) => {
+          const a = pant(m.b[3], m.b[0]), b = pant(m.b[1], m.b[2]);
+          if (b.x < 0 || b.y < 0 || a.x > tam.w || a.y > tam.h) return null;
+          const on = activos.includes(m.n);
+          const d = m.a.map((r) => `M${r.map(([lo, la]) => { const t = pant(la, lo); return `${t.x.toFixed(1)},${t.y.toFixed(1)}`; }).join("L")}Z`).join("");
+          return <path key={m.id} d={d} fill={on ? "#7c3aed" : "none"} fillOpacity="0.18" stroke={capa === "satelite" ? "#fff" : "#6d28d9"} strokeWidth={on ? 2.5 : 0.9} />;
+        })}
+      </svg>
       {(lineas || cir || equipos) && (
         <svg className="osm-ruta" width={tam.w} height={tam.h} aria-hidden="true">
           {equipos?.lineas?.map((l, i) => (
