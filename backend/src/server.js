@@ -21,6 +21,11 @@ if (!process.env.JWT_SECRET) {
 
 const app = express();
 
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" });
+  next();
+});
 app.use(cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173" }));
 // Límite mayor porque las fotos de perfil viajan en base64 (máx. 3 MB por foto).
 app.use(express.json({ limit: "6mb" }));
@@ -48,8 +53,11 @@ app.use((err, req, res, next) => {
 app.set("trust proxy", 1); // Render va detrás de un proxy: así req.ip es la IP real
 
 const PORT = process.env.PORT || 4000;
-migrar();
-app.listen(PORT, () => {
-  console.log(`Backend Armot escuchando en http://localhost:${PORT}`);
-  if (!supabaseConfigurado()) console.log("Aviso: DATABASE_URL vacío — Coordinadores, Administración, Facturación y Acuerdos no tendrán datos.");
+// Primero las migraciones y después se aceptan peticiones (migrar() nunca lanza: registra el error y sigue).
+migrar().finally(() => {
+  app.listen(PORT, () => {
+    console.log(`Backend Armot escuchando en http://localhost:${PORT}`);
+    if (!supabaseConfigurado()) console.log("Aviso: DATABASE_URL vacío — Coordinadores, Administración, Facturación y Acuerdos no tendrán datos.");
+  });
 });
+process.on("unhandledRejection", (e) => console.error("[unhandledRejection]", e));

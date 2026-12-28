@@ -4,9 +4,32 @@ function obtenerToken() {
   return localStorage.getItem("armot_token");
 }
 
+// Aviso flotante (sin React) mientras el servidor tarda en responder, p. ej. al despertar en Render.
+function avisoLento(mostrar) {
+  if (typeof document === "undefined") return;
+  let el = document.getElementById("armot-lento");
+  if (!mostrar) { el?.remove(); return; }
+  if (el) return;
+  el = document.createElement("div");
+  el.id = "armot-lento";
+  el.setAttribute("role", "status");
+  el.textContent = "⏳ El servidor está despertando, puede tardar hasta un minuto…";
+  el.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1f2a44;color:#fff;padding:10px 16px;border-radius:12px;font:600 .85rem system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:90vw;text-align:center";
+  document.body.appendChild(el);
+}
+let pendientesLentas = 0;
+
 async function solicitud(ruta, opciones = {}) {
   const token = obtenerToken();
-  const respuesta = await fetch(`${API_URL}${ruta}`, {
+  // Render (plan gratuito) tarda hasta ~1 min en despertar: se espera, pero con aviso claro si no responde.
+  const ctl = new AbortController();
+  let marcada = false;
+  const lento = setTimeout(() => { marcada = true; pendientesLentas++; avisoLento(true); }, 6000);
+  const corte = setTimeout(() => ctl.abort(), 75000);
+  let respuesta;
+  try {
+  respuesta = await fetch(`${API_URL}${ruta}`, {
+    signal: ctl.signal,
     ...opciones,
     headers: {
       "Content-Type": "application/json",
@@ -14,6 +37,12 @@ async function solicitud(ruta, opciones = {}) {
       ...(opciones.headers || {}),
     },
   });
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "El servidor tardó demasiado en responder. Intenta de nuevo en un momento." : "No se pudo conectar con el servidor. Revisa tu conexión.");
+  } finally {
+    clearTimeout(lento); clearTimeout(corte);
+    if (marcada && --pendientesLentas <= 0) { pendientesLentas = 0; avisoLento(false); }
+  }
 
   if (respuesta.status === 401 && !ruta.startsWith("/auth/login")) {
     localStorage.removeItem("armot_token");

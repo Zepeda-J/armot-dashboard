@@ -34,6 +34,16 @@ function limitar(clave, max, ventanaMs) {
   cubos.set(clave, lista);
   return true;
 }
+// Contador de fallos: bloqueado() consulta sin sumar; fallo() registra un intento fallido.
+function bloqueado(clave, max, ventanaMs) {
+  const ahora = Date.now();
+  return (cubos.get(clave) || []).filter((t) => ahora - t < ventanaMs).length >= max;
+}
+function fallo(clave) {
+  const l = cubos.get(clave) || [];
+  l.push(Date.now());
+  cubos.set(clave, l.slice(-50));
+}
 setInterval(() => { const ahora = Date.now(); for (const [k, v] of cubos) if (!v.some((t) => ahora - t < 3600000)) cubos.delete(k); }, 600000).unref();
 
-module.exports = { sha256, tokenAleatorio, codigo6, validarPassword, passwordTemporal, CORREO_RE, normalizarCorreo, limitar };
+module.exports = { sha256, tokenAleatorio, codigo6, validarPassword, passwordTemporal, CORREO_RE, normalizarCorreo, limitar, bloqueado, fallo };

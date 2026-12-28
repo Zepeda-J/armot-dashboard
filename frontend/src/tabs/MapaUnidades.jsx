@@ -11,7 +11,8 @@ const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 const POR_PAGINA = 60;
 
 function descargarCsv(nombre, filas) {
-  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // Un texto que empieza con = + - @ se anteponía como fórmula en Excel: se neutraliza con una comilla.
+  const esc = (v) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
   const csv = "﻿" + filas.map((f) => f.map(esc).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));

@@ -2,7 +2,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { google } = require("googleapis");
-const { requireAuth, requireRole } = require("../middleware/auth");
+const { requireAuth, requireTab } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -63,7 +63,7 @@ async function construirArbol(drive, folderId, nombreCarpeta = "Raíz") {
   return { id: folderId, name: nombreCarpeta, folders: carpetas, files: archivos };
 }
 
-router.get("/tree", requireAuth, requireRole("admin", "usuario"), async (req, res) => {
+router.get("/tree", requireAuth, requireTab("contratos"), async (req, res) => {
   const folderId = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID;
   if (!folderId) {
     return res.status(200).json({ configurado: false, mensaje: "Falta GOOGLE_DRIVE_ROOT_FOLDER_ID en el backend." });
