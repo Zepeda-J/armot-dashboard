@@ -2,9 +2,10 @@
 // (la foto va aparte en `foto`/`foto_hash`) y las bajas/reactivaciones quedan en `historial_laboral`.
 const express = require("express");
 const crypto = require("crypto");
-const { query, requireDb } = require("../db/supabase");
+const { query, getPool, requireDb } = require("../db/supabase");
 const { requireAuth } = require("../middleware/auth");
 const P = require("../lib/permisos");
+const { registrar } = require("../lib/bitacora");
 
 const router = express.Router();
 
@@ -143,7 +144,14 @@ router.get("/:ruta", ...leer, async (req, res, next) => {
 router.get("/:ruta/historial", ...leer, async (req, res, next) => {
   try {
     const r = await query("select datos from historial_laboral order by id", []);
-    const historial = r.rows.map((f) => parseDoc(f.datos)).filter((h) => h.tipo === req.cfg.tipo);
+    // Los datos personales del historial siguen las mismas reglas de visibilidad que la lista principal.
+    const OCULTABLES = { nombre: "nombre", puesto: "puesto", departamento: "departamento" };
+    const historial = r.rows.map((f) => parseDoc(f.datos)).filter((h) => h.tipo === req.cfg.tipo).map((h) => {
+      const o = { ...h };
+      for (const [campo, permiso] of Object.entries(OCULTABLES)) if (!ver(req, permiso)) o[campo] = "";
+      if (!ver(req, "estado")) { o.estado_anterior = ""; o.estado_nuevo = ""; }
+      return o;
+    });
     res.json({ historial });
   } catch (e) { next(e); }
 });
@@ -177,32 +185,49 @@ router.post("/:ruta", ...escribir, nivel("editar", "crear"), async (req, res, ne
     const estado = ESTADOS.includes(b.estado) ? b.estado : "Activo";
     const foto = leerFoto(b.fotoBase64);
 
-    const existentes = await query("select id from personal where tipo = $1", [req.cfg.tipo]);
-    const ids = existentes.rows.map((x) => String(x.id));
-    let id = limpiarTexto(b.id);
-    if (id) {
-      if (ids.includes(id)) return res.status(400).json({ error: `El ID '${id}' ya existe. Usa un identificador distinto.` });
-    } else {
-      const nums = ids.map((x) => (x.match(/(\d+)$/) || [])[1]).filter(Boolean).map(Number);
-      id = `${req.cfg.prefijo}-${(nums.length ? Math.max(...nums) : 1000) + 1}`;
-    }
-
-    const doc = {
+    // Candado de transacción: dos altas simultáneas no pueden tomar el mismo ID.
+    // Los datos que no se capturan quedan vacíos (antes se rellenaban con correo y teléfono inventados).
+    const armarDoc = (id) => ({
       id, nombre, puesto,
       departamento: limpiarTexto(b.departamento),
       estado,
       foto: null,
-      email: limpiarTexto(b.email) || `${nombre.toLowerCase().replace(/\s+/g, ".")}@empresa.com`,
-      telefono: limpiarTexto(b.telefono) || "+52 (55) 0000-0000",
-      fecha_ingreso: limpiarTexto(b.fecha_ingreso) || "Reciente",
-      ubicacion: "Por asignar",
+      email: limpiarTexto(b.email),
+      telefono: limpiarTexto(b.telefono),
+      fecha_ingreso: limpiarTexto(b.fecha_ingreso),
+      ubicacion: "",
       nivel_acceso: limpiarTexto(b.nivel_acceso),
       proyectos: [],
-      habilidades: ["Colaboración"],
+      habilidades: [],
       ...(req.params.ruta === "coordinadores" ? { servicios: [] } : {}),
-    };
-    await query("insert into personal (tipo, id, datos) values ($1, $2, $3::jsonb)", [req.cfg.tipo, id, JSON.stringify(doc)]);
+    });
+    const cli = await getPool().connect();
+    let id;
+    try {
+      await cli.query("begin");
+      await cli.query("select pg_advisory_xact_lock(hashtext($1))", [`personal:${req.cfg.tipo}`]);
+      const existentes = await cli.query("select id from personal where tipo = $1", [req.cfg.tipo]);
+      const ids = existentes.rows.map((x) => String(x.id));
+      id = limpiarTexto(b.id);
+      if (id) {
+        if (ids.includes(id)) {
+          await cli.query("rollback");
+          return res.status(400).json({ error: `El ID '${id}' ya existe. Usa un identificador distinto.` });
+        }
+      } else {
+        const nums = ids.map((x) => (x.match(/(\d+)$/) || [])[1]).filter(Boolean).map(Number);
+        id = `${req.cfg.prefijo}-${(nums.length ? Math.max(...nums) : 1000) + 1}`;
+      }
+      await cli.query("insert into personal (tipo, id, datos) values ($1, $2, $3::jsonb)", [req.cfg.tipo, id, JSON.stringify(armarDoc(id))]);
+      await cli.query("commit");
+    } catch (e) {
+      await cli.query("rollback").catch(() => {});
+      throw e;
+    } finally {
+      cli.release();
+    }
     if (foto) await guardarFoto(req.cfg.tipo, id, foto);
+    registrar(req, "personal.alta", `${req.cfg.tipo}/${id}`, nombre);
     res.status(201).json({ ok: true, id });
   } catch (e) { next(e); }
 });
@@ -226,8 +251,6 @@ router.put("/:ruta/:id", ...escribir, async (req, res, next) => {
     const estado = ESTADOS.includes(b.estado) ? b.estado : actual.estado;
     const foto = leerFoto(b.fotoBase64);
 
-    await registrarHistorial(req.cfg.tipo, actual, estado, b.motivo, req.usuario.usuario);
-
     const nuevo = {
       ...actual,
       nombre,
@@ -243,6 +266,9 @@ router.put("/:ruta/:id", ...escribir, async (req, res, next) => {
       JSON.stringify(nuevo), req.cfg.tipo, req.params.id,
     ]);
     if (foto) await guardarFoto(req.cfg.tipo, req.params.id, foto);
+    // El historial se escribe DESPUÉS de guardar: si el guardado falla no queda registrada una baja que no ocurrió.
+    await registrarHistorial(req.cfg.tipo, actual, estado, b.motivo, req.usuario.usuario);
+    registrar(req, "personal.editar", `${req.cfg.tipo}/${req.params.id}`, nombre);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -252,6 +278,7 @@ router.delete("/:ruta/:id", ...escribir, nivel("editar", "eliminar"), async (req
   try {
     const r = await query("delete from personal where tipo = $1 and id = $2", [req.cfg.tipo, req.params.id]);
     if (!r.rowCount) return res.status(404).json({ error: "La credencial ya no existe." });
+    registrar(req, "personal.eliminar", `${req.cfg.tipo}/${req.params.id}`);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });

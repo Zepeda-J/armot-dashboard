@@ -191,6 +191,37 @@ function FormUsuario({ onCreado, onCancelar }) {
 
 // ---- Editar o agregar el correo de un usuario ------------------------------------------------
 const CORREO_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// ---- Bitácora: últimos movimientos de administración ------------------------------------------------
+function Bitacora() {
+  const [abierta, setAbierta] = useState(false);
+  const [est, setEst] = useState({ cargando: false, error: "", filas: null });
+  function cargar() {
+    setEst({ cargando: true, error: "", filas: null });
+    api.adminBitacora(150).then((d) => setEst({ cargando: false, error: "", filas: d.registros })).catch((e) => setEst({ cargando: false, error: e.message, filas: null }));
+  }
+  function alternar() { const v = !abierta; setAbierta(v); if (v) cargar(); }
+  return (
+    <section className="adm-bit">
+      <button type="button" className="btn" onClick={alternar} aria-expanded={abierta}>{abierta ? "▾" : "▸"} 📜 Bitácora de cambios</button>
+      {abierta && (
+        <div style={{ marginTop: 10 }}>
+          {est.cargando && <div className="aviso">Cargando…</div>}
+          {est.error && <div className="error-msg">{est.error}</div>}
+          {est.filas && !est.filas.length && <div className="nota">Todavía no hay movimientos registrados.</div>}
+          {est.filas?.length > 0 && (
+            <div className="tbl-wrap" style={{ "--alto": "320px" }}>
+              <table className="tbl"><thead><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th>Objeto</th><th>Detalle</th></tr></thead>
+                <tbody>{est.filas.map((r) => (
+                  <tr key={r.id}><td>{new Date(r.fecha).toLocaleString("es-MX")}</td><td>{r.usuario || "—"}</td><td>{r.accion}</td><td>{r.objeto || "—"}</td><td>{r.detalle || ""}</td></tr>
+                ))}</tbody></table>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function FormCorreo({ usuario, correo, onGuardar, onCancelar }) {
   const [v, setV] = useState(correo || "");
   const [error, setError] = useState("");
@@ -317,6 +348,8 @@ export default function PanelUsuarios({ yo }) {
           </table>
         </div>
       )}
+
+      <Bitacora />
 
       {correoDe && <Modal titulo={`✉️ Correo de ${correoDe.usuario}`} onClose={() => setCorreoDe(null)}><FormCorreo usuario={correoDe.usuario} correo={correoDe.correo} onGuardar={guardarCorreo} onCancelar={() => setCorreoDe(null)} /></Modal>}
       {nuevo && <Modal titulo="➕ Nuevo usuario" onClose={() => setNuevo(false)}><FormUsuario onCreado={cargar} onCancelar={() => setNuevo(false)} /></Modal>}

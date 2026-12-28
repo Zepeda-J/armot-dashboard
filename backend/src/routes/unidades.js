@@ -2,6 +2,10 @@
 const express = require("express");
 const { getPool, query, requireDb } = require("../db/supabase");
 const { requireAuth, requireRole, requireTab } = require("../middleware/auth");
+const { registrar } = require("../lib/bitacora");
+
+// Rectángulo aproximado de México: lo que caiga fuera casi siempre es un error de captura (lat/lon invertidas, signo…).
+const enMexico = (lat, lon) => lat >= 14 && lat <= 33 && lon >= -119 && lon <= -86;
 
 const router = express.Router();
 const MAX_FILAS = 5000;
@@ -64,7 +68,9 @@ router.post("/importar", requireAuth, requireRole("admin"), requireDb, async (re
     } finally {
       cli.release();
     }
-    res.json({ ok: true, guardadas: limpias.size, descartadas, modo });
+    const fueraDeMexico = todas.filter((v) => !enMexico(v[3], v[4])).map((v) => v[0]);
+    registrar(req, "unidades.importar", modo, `${limpias.size} guardadas, ${descartadas} descartadas, ${fueraDeMexico.length} fuera de México`);
+    res.json({ ok: true, guardadas: limpias.size, descartadas, modo, fueraDeMexico: fueraDeMexico.slice(0, 20), totalFueraDeMexico: fueraDeMexico.length });
   } catch (e) { next(e); }
 });
 
@@ -81,7 +87,8 @@ router.put("/:clave", requireAuth, requireRole("admin"), requireDb, async (req, 
       `update unidades_medicas set denominacion = $1, region = $2, latitud = $3, longitud = $4, enlace = $5, es_hospital = $6, actualizado_en = now() where clave = $7`,
       [denominacion, texto(b.region, 120), lat, lon, /^https?:\/\//i.test(enlace) ? enlace : "", !!b.esHospital, req.params.clave]);
     if (!r.rowCount) return res.status(404).json({ error: "La unidad ya no existe." });
-    res.json({ ok: true });
+    registrar(req, "unidades.editar", req.params.clave, denominacion);
+    res.json({ ok: true, fueraDeMexico: !enMexico(lat, lon) });
   } catch (e) { next(e); }
 });
 
@@ -89,6 +96,7 @@ router.delete("/:clave", requireAuth, requireRole("admin"), requireDb, async (re
   try {
     const r = await query("delete from unidades_medicas where clave = $1", [req.params.clave]);
     if (!r.rowCount) return res.status(404).json({ error: "La unidad ya no existe." });
+    registrar(req, "unidades.eliminar", req.params.clave);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });

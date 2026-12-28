@@ -36,6 +36,17 @@ const PASOS = [
      es_hospital boolean not null default false,
      actualizado_en timestamptz not null default now()
    )`,
+  `create table if not exists bitacora (
+     id bigserial primary key,
+     fecha timestamptz not null default now(),
+     usuario text,
+     accion text not null,
+     objeto text,
+     detalle text,
+     ip text
+   )`,
+  "create index if not exists bitacora_fecha_idx on bitacora (fecha desc)",
+  "alter table bitacora enable row level security",
   "alter table unidades_medicas enable row level security",
   "alter table tokens_correo enable row level security",
   "alter table permisos_usuario enable row level security",

@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import Login from "./pages/Login";
 import AIAssistant from "./components/AIAssistant";
 import Jarvis from "./components/Jarvis";
-import ResumenGlobal from "./tabs/ResumenGlobal";
-import Contratos from "./tabs/Contratos";
-import Personal from "./tabs/Personal";
-import Tablero from "./tabs/Tablero";
-import OrganigramaOperacional from "./tabs/OrganigramaOperacional";
-import PanelUsuarios from "./tabs/PanelUsuarios";
-import MapaUnidades from "./tabs/MapaUnidades";
+const ResumenGlobal = lazy(() => import("./tabs/ResumenGlobal"));
+const Contratos = lazy(() => import("./tabs/Contratos"));
+const Personal = lazy(() => import("./tabs/Personal"));
+const Tablero = lazy(() => import("./tabs/Tablero"));
+const OrganigramaOperacional = lazy(() => import("./tabs/OrganigramaOperacional"));
+const PanelUsuarios = lazy(() => import("./tabs/PanelUsuarios"));
+const MapaUnidades = lazy(() => import("./tabs/MapaUnidades"));
+import ErrorBoundary from "./components/ErrorBoundary";
 import PerfilModal from "./components/PerfilModal";
 import { api, obtenerSesion, cerrarSesion } from "./api";
 import { aplicarTema, temaInicial } from "./lib/tema";
@@ -192,15 +193,19 @@ export default function App() {
           <span style={{ width: 38 }} />
         </div>
 
-        {actual === "resumen" && <ResumenGlobal esAdmin={sesion.rol === "admin"} />}
-        {actual === "contratos" && <Contratos />}
-        {actual === "coordinadores" && <Personal clave="coordinadores" soloLectura={soloLecturaEn("coordinadores")} />}
-        {actual === "administracion" && <Personal clave="administracion" soloLectura={soloLecturaEn("administracion")} />}
-        {actual === "facturacion" && <Tablero clave="facturacion" />}
-        {actual === "acuerdos" && <Tablero clave="acuerdos" />}
-        {actual === "organigrama" && <OrganigramaOperacional soloLectura={soloLecturaEn("organigrama")} />}
-        {actual === "unidades" && <MapaUnidades esAdmin={esAdmin} />}
-        {actual === "usuarios" && esAdmin && <PanelUsuarios yo={sesion.usuario} />}
+        <ErrorBoundary clave={actual}>
+          <Suspense fallback={<div className="aviso" style={{ margin: 24 }}>Cargando…</div>}>
+          {actual === "resumen" && <ResumenGlobal esAdmin={sesion.rol === "admin"} />}
+          {actual === "contratos" && <Contratos />}
+          {actual === "coordinadores" && <Personal clave="coordinadores" soloLectura={soloLecturaEn("coordinadores")} />}
+          {actual === "administracion" && <Personal clave="administracion" soloLectura={soloLecturaEn("administracion")} />}
+          {actual === "facturacion" && <Tablero clave="facturacion" />}
+          {actual === "acuerdos" && <Tablero clave="acuerdos" />}
+          {actual === "organigrama" && <OrganigramaOperacional soloLectura={soloLecturaEn("organigrama")} />}
+          {actual === "unidades" && <MapaUnidades esAdmin={esAdmin} />}
+          {actual === "usuarios" && esAdmin && <PanelUsuarios yo={sesion.usuario} />}
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       {(perfilAbierto || perfil.debeCambiarPassword) && (

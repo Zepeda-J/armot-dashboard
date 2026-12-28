@@ -6,6 +6,7 @@ const { requireAuth, requireRole, invalidar } = require("../middleware/auth");
 const P = require("../lib/permisos");
 const S = require("../lib/seguridad");
 const correo = require("../services/correo");
+const { registrar } = require("../lib/bitacora");
 
 const router = express.Router();
 router.use(requireAuth, requireRole("admin"), requireDb);
@@ -60,6 +61,7 @@ router.post("/usuarios", async (req, res, next) => {
       if (e.code === "23505") return res.status(409).json({ error: "Ese usuario ya existe." });
       throw e;
     }
+    registrar(req, "usuario.crear", usuario, `rol ${rol}`);
     res.status(201).json({ ok: true, usuario, passwordTemporal: temporal ? password : undefined });
   } catch (e) { next(e); }
 });
@@ -85,6 +87,7 @@ router.put("/usuarios/:usuario", async (req, res, next) => {
     await query("update usuarios set rol = $1, activo = $2, correo = $3, correo_verificado = $4, token_version = token_version + $5 where usuario = $6",
       [rol, activo, c, verificado, !activo || rol !== actual.rol ? 1 : 0, nombre]);
     invalidar(nombre);
+    registrar(req, "usuario.editar", nombre, `rol ${rol}, ${activo ? "activo" : "inactivo"}`);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -99,6 +102,7 @@ router.post("/usuarios/:usuario/password", async (req, res, next) => {
     if (mal) return res.status(400).json({ error: mal });
     await query("update usuarios set password_hash = $1, debe_cambiar_password = true, token_version = token_version + 1 where usuario = $2", [bcrypt.hashSync(nueva, 10), nombre]);
     invalidar(nombre);
+    registrar(req, "usuario.password", nombre, "contraseña temporal asignada");
     res.json({ ok: true, passwordTemporal: nueva });
   } catch (e) { next(e); }
 });
@@ -131,6 +135,7 @@ router.delete("/usuarios/:usuario", async (req, res, next) => {
     await query("delete from tokens_correo where usuario = $1", [nombre]);
     await query("delete from usuarios where usuario = $1", [nombre]);
     invalidar(nombre);
+    registrar(req, "usuario.eliminar", nombre);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -157,6 +162,7 @@ router.put("/usuarios/:usuario/permisos", async (req, res, next) => {
        on conflict (usuario) do update set datos = excluded.datos, actualizado_por = excluded.actualizado_por, actualizado_en = now()`,
       [nombre, JSON.stringify(overrides), req.usuario.usuario]);
     invalidar(nombre);
+    registrar(req, "permisos.guardar", nombre, `${Object.keys(overrides.tabs || {}).length} pestañas, ${Object.keys(overrides.campos || {}).length} con campos ajustados`);
     res.json({ ok: true, efectivo: P.calcular(u.rol, overrides) });
   } catch (e) { next(e); }
 });
@@ -165,7 +171,17 @@ router.delete("/usuarios/:usuario/permisos", async (req, res, next) => {
   try {
     await query("delete from permisos_usuario where usuario = $1", [req.params.usuario]);
     invalidar(req.params.usuario);
+    registrar(req, "permisos.restablecer", req.params.usuario);
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// Últimos movimientos registrados (más recientes primero).
+router.get("/bitacora", async (req, res, next) => {
+  try {
+    const n = Math.min(Math.max(parseInt(req.query.limite, 10) || 100, 1), 500);
+    const r = await query("select id, fecha, usuario, accion, objeto, detalle from bitacora order by id desc limit $1", [n]);
+    res.json({ registros: r.rows });
   } catch (e) { next(e); }
 });
 

@@ -28,7 +28,10 @@ app.use((req, res, next) => {
 });
 app.use(cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173" }));
 // Límite mayor porque las fotos de perfil viajan en base64 (máx. 3 MB por foto).
-app.use(express.json({ limit: "6mb" }));
+// Fotos de perfil (base64) solo en personal; las cargas masivas (unidades, tableros) necesitan algo más; el resto, poco.
+app.use("/api/personal", express.json({ limit: "6mb" }));
+app.use(["/api/unidades", "/api/tableros"], express.json({ limit: "4mb" }));
+app.use(express.json({ limit: "512kb" }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, supabase: supabaseConfigurado() }));
 

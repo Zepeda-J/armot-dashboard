@@ -5,6 +5,7 @@ const { valoresDisponibles, resumenPorDimension, interpretarSalida } = require("
 const { contextoSecciones } = require("../ai/secciones");
 const { obtenerFilas } = require("../db/fuenteServicios");
 const { puede } = require("../lib/permisos");
+const S = require("../lib/seguridad");
 
 const num = (v) => {
   const n = Number(v);
@@ -241,6 +242,7 @@ router.post("/chat", requireAuth, requireRole("admin", "usuario"), async (req, r
   if (!pregunta || typeof pregunta !== "string" || !pregunta.trim()) {
     return res.status(400).json({ error: "Falta la pregunta." });
   }
+  if (!S.limitar(`ia:${req.usuario.usuario}`, 40, 60 * 60000)) return res.status(429).json({ error: "Llegaste al límite de 40 preguntas por hora. Intenta de nuevo más tarde." });
   if (pregunta.length > 1000) return res.status(400).json({ error: "La pregunta es demasiado larga (máx. 1,000 caracteres)." });
 
   // Mensajes previos de la conversación (para preguntas de seguimiento como "¿y por estado?").
