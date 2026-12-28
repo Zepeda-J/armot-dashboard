@@ -10,6 +10,8 @@ const ALIAS = {
   longitud: ["longitud", "lon", "lng", "long"],
   enlace: ["googlemapslink", "enlace", "link", "googlemaps"],
   esHospital: ["eshospital", "hospital"],
+  domicilio: ["domicilio", "direccion"],
+  operarios: ["operarios", "numerodeoperarios", "cantidaddeoperarios", "nooperarios"],
 };
 const ES_HOSPITAL = /HOSPITAL|GENERAL|MATERNO|ESPECIALIDAD/;
 const numero = (v) => {
@@ -33,7 +35,10 @@ export function matrizAUnidades(matriz) {
     const clave = String(f[col.clave] ?? "").trim(), denominacion = String(f[col.denominacion] ?? "").trim();
     if (!clave || !denominacion || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { descartadas++; continue; }
     const marca = col.esHospital >= 0 ? limpio(f[col.esHospital]) : "";
+    const op = col.operarios >= 0 && String(f[col.operarios] ?? "").trim() !== "" ? numero(f[col.operarios]) : NaN;
     unidades.push({
+      domicilio: col.domicilio >= 0 ? String(f[col.domicilio] ?? "").trim() : "",
+      operarios: Number.isInteger(op) && op >= 0 ? op : null,
       clave, denominacion, latitud: lat, longitud: lon,
       region: col.region >= 0 ? String(f[col.region] ?? "").trim() : "",
       enlace: col.enlace >= 0 ? String(f[col.enlace] ?? "").trim() : "",

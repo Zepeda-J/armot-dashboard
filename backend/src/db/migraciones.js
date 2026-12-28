@@ -36,6 +36,8 @@ const PASOS = [
      es_hospital boolean not null default false,
      actualizado_en timestamptz not null default now()
    )`,
+  "alter table unidades_medicas add column if not exists domicilio text not null default ''",
+  "alter table unidades_medicas add column if not exists operarios integer",
   `create table if not exists bitacora (
      id bigserial primary key,
      fecha timestamptz not null default now(),

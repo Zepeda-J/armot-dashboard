@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import Banner from "../components/Banner";
 import Modal from "../components/Modal";
+import { conDomicilios } from "../lib/domicilios";
 import MapaOSM from "../components/MapaOSM";
 import MapasEstados from "../components/MapasEstados";
 import { compararPlanes } from "../lib/planEquipos";
@@ -27,9 +28,9 @@ const enMexico = (u) => u.latitud >= 14 && u.latitud <= 33 && u.longitud >= -119
 
 function bajarPlantilla() {
   descargarCsv("plantilla-unidades.csv", [
-    ["CLAVE", "DENOMINACION", "REGION", "LATITUD", "LONGITUD", "Google_Maps_Link", "Es_Hospital"],
-    ["U001", "CENTRO DE SALUD EJEMPLO", "CDMX", 19.4326, -99.1332, "https://maps.google.com/?q=19.4326,-99.1332", "NO"],
-    ["U002", "HOSPITAL GENERAL EJEMPLO", "CDMX", 19.3910, -99.2837, "", "SI"],
+    ["CLAVE", "DENOMINACION", "REGION", "LATITUD", "LONGITUD", "Google_Maps_Link", "Es_Hospital", "Domicilio", "Operarios"],
+    ["U001", "CENTRO DE SALUD EJEMPLO", "CDMX", 19.4326, -99.1332, "https://maps.google.com/?q=19.4326,-99.1332", "NO", "", 3],
+    ["U002", "HOSPITAL GENERAL EJEMPLO", "CDMX", 19.3910, -99.2837, "", "SI", "", 12],
   ]);
 }
 
@@ -61,7 +62,7 @@ function CargaUnidades({ onCerrar, onListo }) {
     <Modal titulo="⬆️ Cargar unidades" onClose={onCerrar}>
       <div className="form-modal">
         <p className="nota" style={{ margin: 0 }}>
-          Archivo Excel (.xlsx) o CSV con las columnas <b>CLAVE, DENOMINACION, REGION, LATITUD, LONGITUD, Google_Maps_Link</b> y, si lo tienes, <b>Es_Hospital</b>.
+          Archivo Excel (.xlsx) o CSV con las columnas <b>CLAVE, DENOMINACION, REGION, DOMICILIO, OPERARIOS, LATITUD, LONGITUD, Google_Maps_Link</b> y, si lo tienes, <b>Es_Hospital</b>.
           Sin esa última, se considera hospital si el nombre contiene HOSPITAL, GENERAL, MATERNO o ESPECIALIDAD.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -136,17 +137,14 @@ function EditarUnidad({ unidad, onCerrar, onGuardado, onEliminado }) {
   );
 }
 
-function hojaDeRuta(paradas, ruta, hor, enlace, nombre) {
-  const w = window.open("", "_blank");
-  if (!w) return false;
+function hojaDeRuta(w, paradas, ruta, hor, enlace, nombre) {
   const e = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const filas = paradas.map((p, i) => `<tr><td>${i + 1}</td><td><b>${e(p.denominacion)}</b><br><small>${e(p.clave)} · ${e(p.region)}</small></td><td>${hor ? e(hor.llegadas[i]) : ""}</td><td>${i && ruta?.tramos?.[i - 1] ? `${fmtKm(ruta.tramos[i - 1].km)}<br><small>${fmtTiempo(ruta.tramos[i - 1].seg)}</small>` : ""}</td><td class="ck">☐</td></tr>`).join("");
+  const filas = paradas.map((p, i) => `<tr><td>${i + 1}</td><td><b>${e(p.denominacion)}</b><br><small>${e(p.clave)} · ${e(p.region)}</small></td><td>${e(p.domicilio || "—")}${p.aproximado ? "<br><small>(aproximado)</small>" : ""}</td><td>${p.esUbicacion ? "" : e(p.operarios ?? "—")}</td><td>${hor ? e(hor.llegadas[i]) : ""}</td><td>${i && ruta?.tramos?.[i - 1] ? `${fmtKm(ruta.tramos[i - 1].km)}<br><small>${fmtTiempo(ruta.tramos[i - 1].seg)}</small>` : ""}</td><td class="ck">☐</td></tr>`).join("");
   w.document.write(`<!doctype html><meta charset="utf-8"><title>Hoja de ruta</title><style>body{font:14px Segoe UI,Arial,sans-serif;margin:24px;color:#1f2a44}h1{font-size:20px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border:1px solid #c9d2e3;padding:8px;text-align:left;vertical-align:top}th{background:#eef1fb}.ck{text-align:center;font-size:20px;width:40px}small{color:#667}@media print{a{color:#000}}</style>
-  <h1>${e(nombre || "Hoja de ruta")}</h1><div>${paradas.length} paradas${ruta ? ` · ${fmtKm(ruta.km)} · ${fmtTiempo(ruta.seg)} de manejo` : ""}${hor ? ` · fin estimado ${e(hor.fin)}` : ""}</div>
-  <table><thead><tr><th>#</th><th>Unidad</th><th>Llegada</th><th>Tramo</th><th>Visitada</th></tr></thead><tbody>${filas}</tbody></table>
+  <h1>${e(nombre || "Hoja de ruta")}</h1><div>${paradas.length} paradas · ${paradas.reduce((s, p) => s + (p.operarios || 0), 0)} operarios registrados${ruta ? ` · ${fmtKm(ruta.km)} · ${fmtTiempo(ruta.seg)} de manejo` : ""}${hor ? ` · fin estimado ${e(hor.fin)}` : ""}</div>
+  <table><thead><tr><th>#</th><th>Unidad</th><th>Domicilio</th><th>Operarios</th><th>Llegada</th><th>Tramo</th><th>Visitada</th></tr></thead><tbody>${filas}</tbody></table>
   ${enlace ? `<p>Navegación: <a href="${e(enlace)}">${e(enlace)}</a></p>` : ""}<script>onload=()=>setTimeout(()=>print(),300)</script>`);
   w.document.close();
-  return true;
 }
 
 export default function MapaUnidades({ esAdmin }) {
@@ -299,16 +297,26 @@ export default function MapaUnidades({ esAdmin }) {
     try { await navigator.clipboard.writeText(t); setAviso("Resumen copiado: pégalo en WhatsApp o en un correo."); } catch { window.prompt("Copia el resumen:", t); }
   }
 
-  function exportarRuta() {
-    descargarCsv("ruta-unidades.csv", [
-      ["Orden", "Clave", "Denominación", "Región", "Latitud", "Longitud", "Llegada estimada", "Km del tramo anterior", "Min del tramo anterior"],
-      ...efectivas.map((p, i) => [i + 1, p.clave, p.denominacion, p.region, p.latitud, p.longitud, hor?.llegadas[i] ?? "", i && ruta?.tramos?.[i - 1] ? ruta.tramos[i - 1].km.toFixed(1) : "", i && ruta?.tramos?.[i - 1] ? Math.round(ruta.tramos[i - 1].seg / 60) : ""]),
-    ]);
-  }
-  function imprimir() {
-    if (!hojaDeRuta(efectivas, ruta, hor, enlace, nombreRuta.trim() || "Hoja de ruta")) setAviso("El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.");
+  async function imprimir() {
+    // La ventana se abre antes de consultar, para que el navegador no la bloquee.
+    const w = window.open("", "_blank");
+    if (!w) return setAviso("El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.");
+    w.document.write("<p>Preparando la hoja de ruta: buscando domicilios…</p>");
+    const lista = await conDomicilios(efectivas);
+    if (w.closed) return;
+    w.document.open();
+    hojaDeRuta(w, lista, ruta, hor, enlace, nombreRuta.trim() || "Hoja de ruta");
   }
 
+  async function exportarRuta() {
+    setAviso("Buscando domicilios…");
+    const lista = await conDomicilios(efectivas);
+    setAviso("");
+    descargarCsv("ruta-unidades.csv", [
+      ["Orden", "Clave", "Denominación", "Región", "Latitud", "Longitud", "Llegada estimada", "Km del tramo anterior", "Min del tramo anterior", "Domicilio", "Operarios"],
+      ...lista.map((p, i) => [i + 1, p.clave, p.denominacion, p.region, p.latitud, p.longitud, hor?.llegadas[i] ?? "", i && ruta?.tramos?.[i - 1] ? ruta.tramos[i - 1].km.toFixed(1) : "", i && ruta?.tramos?.[i - 1] ? Math.round(ruta.tramos[i - 1].seg / 60) : "", p.domicilio, p.operarios ?? ""]),
+    ]);
+  }
   const hosp = filtradas.filter((u) => u.esHospital).length;
   const sinDatos = !estado.cargando && !estado.error && !estado.unidades.length;
   const visibles = filtradas.slice(0, pagina * POR_PAGINA);
