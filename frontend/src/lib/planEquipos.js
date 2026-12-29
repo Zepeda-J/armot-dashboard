@@ -129,11 +129,22 @@ export function planParaPersonas(unidades, k, { minParada = 30, jornadaH = 8, ve
   };
 }
 
-/** Compara 1..maxPersonas y sugiere el menor número que termina dentro de los días disponibles. */
-export function compararPlanes(unidades, maxPersonas, opc) {
+const cede = () => new Promise((r) => setTimeout(r, 0));
+
+/**
+ * Compara 1..maxPersonas y sugiere el menor número que termina dentro de los días disponibles.
+ * Es asíncrona: cede el control entre un plan y otro para que la pantalla no se congele con miles de unidades,
+ * y avisa el avance con `alAvanzar(hecho, total)`.
+ */
+export async function compararPlanes(unidades, maxPersonas, opc, alAvanzar) {
   const planes = [];
   const tope = Math.max(1, Math.min(maxPersonas, unidades.length, 12));
-  for (let k = 1; k <= tope; k++) planes.push(planParaPersonas(unidades, k, opc));
+  for (let k = 1; k <= tope; k++) {
+    alAvanzar?.(k - 1, tope);
+    await cede();
+    planes.push(planParaPersonas(unidades, k, opc));
+  }
+  alAvanzar?.(tope, tope);
   const diasMeta = opc.dias || 1;
   const sugerido = planes.find((p) => p.dias <= diasMeta) || null;
   return { planes, sugerido: sugerido?.personas ?? null };

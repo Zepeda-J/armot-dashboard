@@ -12,10 +12,23 @@ const dentro = (lon, lat, anillo) => {
 
 // Reparte las unidades por estado según sus coordenadas. Las que quedan apenas fuera
 // (costas y fronteras simplificadas, a unos 5 km) se asignan al contorno más cercano.
+// Caja envolvente de cada anillo (se calcula una vez): descarta casi todos los polígonos sin recorrer sus puntos.
+const CAJAS = new WeakMap();
+const caja = (r) => {
+  let c = CAJAS.get(r);
+  if (!c) {
+    c = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of r) { if (x < c[0]) c[0] = x; if (y < c[1]) c[1] = y; if (x > c[2]) c[2] = x; if (y > c[3]) c[3] = y; }
+    CAJAS.set(r, c);
+  }
+  return c;
+};
+const enCaja = (lon, lat, r) => { const c = caja(r); return lon >= c[0] && lon <= c[2] && lat >= c[1] && lat <= c[3]; };
+
 function repartir(unidades) {
   const por = new Map(), fuera = [];
   for (const u of unidades) {
-    let e = LIMITES.find((s) => s.a.some((r) => dentro(u.longitud, u.latitud, r)));
+    let e = LIMITES.find((s) => s.a.some((r) => enCaja(u.longitud, u.latitud, r) && dentro(u.longitud, u.latitud, r)));
     if (!e) {
       let min = 0.05;
       for (const s of LIMITES) for (const r of s.a) for (const [x, y] of r) {

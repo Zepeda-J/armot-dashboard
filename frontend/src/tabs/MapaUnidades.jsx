@@ -186,7 +186,10 @@ export default function MapaUnidades({ esAdmin }) {
   useEffect(cargar, []);
 
   useEffect(() => {
-    if (estado.unidades.length) cargarLimites(estado.unidades).then(setLimites).catch((e) => setAviso(e.message));
+    if (!estado.unidades.length) return undefined;
+    let vigente = true; // evita actualizar el estado si la lista cambió o se salió de la pestaña mientras cargaba
+    cargarLimites(estado.unidades).then((l) => vigente && setLimites(l)).catch((e) => vigente && setAviso(e.message));
+    return () => { vigente = false; };
   }, [estado.unidades]);
   // El municipio sale de las coordenadas; si caen fuera de todo límite, se usa el capturado en el Excel.
   const unidades = useMemo(() => estado.unidades.map((u) => {
@@ -245,21 +248,18 @@ export default function MapaUnidades({ esAdmin }) {
   const alternar = (u) => setParadas((ps) => (ps.some((p) => p.clave === u.clave) ? ps.filter((p) => p.clave !== u.clave) : [...ps, u]));
   const subir = (i, d) => setParadas((ps) => { const n = [...ps]; const j = i + d; if (j < 0 || j >= n.length) return ps; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const planOpc = { minParada: Number(minParada) || 0, jornadaH: Number(plan.jornadaH) || 8, velocidad: 35, dias: Math.max(1, Number(plan.dias) || 1) };
-  function calcularPlan() {
+  async function calcularPlan() {
     const base = plan.alcance === "todas" ? estado.unidades : filtradas;
     if (!base.length) return setAviso("No hay unidades en el alcance elegido.");
-    if (base.length > 600 && !window.confirm(`Son ${base.length} unidades; el cálculo puede tardar unos segundos. ¿Continuar?`)) return;
-    setPlan((p) => ({ ...p, calculando: true }));
-    setTimeout(() => {
-      try {
-        if (!base.length) throw new Error("no hay unidades para repartir (revisa los filtros).");
-        const r = compararPlanes(base, Number(plan.maxPers) || 1, planOpc);
-        setPlan((p) => ({ ...p, calculando: false, resultado: { ...r, total: base.length }, elegido: r.sugerido || r.planes.length }));
-      } catch (e) {
-        setPlan((p) => ({ ...p, calculando: false, resultado: null, elegido: null }));
-        setAviso(`No se pudo calcular el plan: ${e.message}`);
-      }
-    }, 30);
+    if (base.length > 2000 && !window.confirm(`Son ${base.length} unidades; el cálculo puede tardar un poco (verás el avance). ¿Continuar?`)) return;
+    setPlan((p) => ({ ...p, calculando: true, avance: 0 }));
+    try {
+      const r = await compararPlanes(base, Number(plan.maxPers) || 1, planOpc, (hecho, total) => setPlan((p) => ({ ...p, avance: Math.round((hecho / total) * 100) })));
+      setPlan((p) => ({ ...p, calculando: false, resultado: { ...r, total: base.length }, elegido: r.sugerido || r.planes.length }));
+    } catch (e) {
+      setPlan((p) => ({ ...p, calculando: false, resultado: null, elegido: null }));
+      setAviso(`No se pudo calcular el plan: ${e.message}`);
+    }
   }
   const planElegido = plan.resultado?.planes.find((x) => x.personas === plan.elegido) || null;
   const equiposMapa = useMemo(() => {
@@ -518,7 +518,7 @@ export default function MapaUnidades({ esAdmin }) {
                 <label className="mu-num">Hasta <input className="input" type="number" min="1" max="12" value={plan.maxPers} onChange={(e) => setPlan((p) => ({ ...p, maxPers: e.target.value }))} aria-label="Máximo de personas" /> personas</label>
                 <label className="mu-num">En <input className="input" type="number" min="1" max="60" value={plan.dias} onChange={(e) => setPlan((p) => ({ ...p, dias: e.target.value }))} aria-label="Días disponibles" /> día(s)</label>
                 <label className="mu-num">Jornada <input className="input" type="number" min="1" max="16" step="0.5" value={plan.jornadaH} onChange={(e) => setPlan((p) => ({ ...p, jornadaH: e.target.value }))} aria-label="Horas por jornada" /> h</label>
-                <button className="btn btn-primary" onClick={calcularPlan} disabled={plan.calculando}>{plan.calculando ? "Calculando…" : "Calcular propuesta"}</button>
+                <button className="btn btn-primary" onClick={calcularPlan} disabled={plan.calculando}>{plan.calculando ? `Calculando… ${plan.avance || 0}%` : "Calcular propuesta"}</button>
               </div>
               {plan.resultado && (
                 <>
