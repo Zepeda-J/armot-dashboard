@@ -4,6 +4,7 @@ import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import { conDomicilios } from "../lib/domicilios";
 import Visitas from "../components/Visitas";
+import ModoCampo from "../components/ModoCampo";
 import MapaOSM from "../components/MapaOSM";
 import MultiSelect from "../components/MultiSelect";
 import { cargarLimites, ubicar } from "../lib/municipios";
@@ -157,6 +158,7 @@ export default function MapaUnidades({ esAdmin }) {
   const [soloHosp, setSoloHosp] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [sel, setSel] = useState(null);
+  const [campo, setCampo] = useState(false);
   const [paradas, setParadas] = useState([]);
   const [regresar, setRegresar] = useState(false);
   const [ruta, setRuta] = useState(null);
@@ -403,6 +405,7 @@ export default function MapaUnidades({ esAdmin }) {
               <MapaOSM limites={limites} activos={municipios} puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480} capa={capa}
                 circulo={centro ? { latitud: centro.latitud, longitud: centro.longitud, km: radio } : null} yo={yo} equipos={equiposMapa} onElegir={(u) => setSel(u)} />
               <div className="mu-capas" role="group" aria-label="Tipo de mapa">
+                <button onClick={() => setCampo(true)}>📱 Modo campo</button>
                 <button className={capa === "calles" ? "on" : ""} aria-pressed={capa === "calles"} onClick={() => setCapa("calles")}>Mapa</button>
                 <button className={capa === "satelite" ? "on" : ""} aria-pressed={capa === "satelite"} onClick={() => setCapa("satelite")}>Satélite</button>
               </div>
@@ -562,6 +565,7 @@ export default function MapaUnidades({ esAdmin }) {
 
       {estado.unidades.length > 0 && <MapasEstados unidades={estado.unidades} />}
 
+      {campo && <ModoCampo unidades={estado.unidades} onCerrar={() => setCampo(false)} />}
       {carga && <CargaUnidades onCerrar={() => setCarga(false)} onListo={(m) => { setAviso(m); cargar(); }} />}
       {editando && <EditarUnidad unidad={editando} onCerrar={() => setEditando(null)} onGuardado={(r) => { setAviso(r?.fueraDeMexico ? "Unidad actualizada, pero sus coordenadas quedaron fuera de México: revísalas." : "Unidad actualizada."); setSel(null); cargar(); }} onEliminado={() => { setAviso("Unidad eliminada."); setSel(null); setParadas((ps) => ps.filter((p) => p.clave !== editando.clave)); cargar(); }} />}
     </div>
