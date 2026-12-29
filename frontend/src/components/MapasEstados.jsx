@@ -1,18 +1,11 @@
 import { useMemo, useState } from "react";
 import { LIMITES } from "../lib/estadosLatLon";
 
-const dentro = (lon, lat, anillo) => {
-  let d = false;
-  for (let i = 0, j = anillo.length - 1; i < anillo.length; j = i++) {
-    const [xi, yi] = anillo[i], [xj, yj] = anillo[j];
-    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) d = !d;
-  }
-  return d;
-};
 
 // Reparte las unidades por estado según sus coordenadas. Las que quedan apenas fuera
 // (costas y fronteras simplificadas, a unos 5 km) se asignan al contorno más cercano.
 // Caja envolvente de cada anillo (se calcula una vez): descarta casi todos los polígonos sin recorrer sus puntos.
+import { dentro } from "../lib/geo";
 const CAJAS = new WeakMap();
 const caja = (r) => {
   let c = CAJAS.get(r);

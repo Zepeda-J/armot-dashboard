@@ -15,7 +15,7 @@ const ALIAS = {
   cierre: ["horadecierre", "cierre"],
   operarios: ["operarios", "numerodeoperarios", "cantidaddeoperarios", "nooperarios"],
 };
-const ES_HOSPITAL = /HOSPITAL|GENERAL|MATERNO|ESPECIALIDAD/;
+const ES_HOSPITAL = /\b(HOSPITAL|MATERNO|ESPECIALIDAD(ES)?)\b/; // "GENERAL" solo no basta: hay centros de salud con ese nombre
 const numero = (v) => {
   const n = Number(String(v ?? "").trim().replace(",", "."));
   return Number.isFinite(n) ? n : NaN;
@@ -157,6 +157,7 @@ export function optimizarOrden(paradas, { cerrada = false } = {}) {
   if (paradas.length < 3) return paradas;
   const base = ordenarCercania(paradas);
   const n = base.length;
+  if (n > 1500) return base; // la matriz n×n pesaría demasiado en un celular
   const D = new Float32Array(n * n);
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) D[i * n + j] = D[j * n + i] = haversine(base[i], base[j]);
