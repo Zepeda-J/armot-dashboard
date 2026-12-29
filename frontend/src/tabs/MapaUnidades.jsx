@@ -3,6 +3,7 @@ import { api } from "../api";
 import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import { conDomicilios } from "../lib/domicilios";
+import Visitas from "../components/Visitas";
 import MapaOSM from "../components/MapaOSM";
 import MultiSelect from "../components/MultiSelect";
 import { cargarLimites, ubicar } from "../lib/municipios";
@@ -420,6 +421,7 @@ export default function MapaUnidades({ esAdmin }) {
                   <a className="btn" href={sel.enlace || `https://www.google.com/maps/search/?api=1&query=${sel.latitud},${sel.longitud}`} target="_blank" rel="noopener noreferrer">Abrir en Google Maps ↗</a>
                   {esAdmin && <button className="btn" onClick={() => setEditando(sel)}>✏️ Editar</button>}
                 </div>
+                <Visitas key={sel.clave} clave={sel.clave} />
               </div>
             )}
 

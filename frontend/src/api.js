@@ -87,6 +87,10 @@ export const api = {
   confirmarCorreo: (codigo) => solicitud("/auth/correo/confirmar", json("POST", { codigo })),
 
   unidades: () => solicitud("/unidades"),
+  visitas: (clave) => solicitud(`/visitas?clave=${encodeURIComponent(clave)}`),
+  fotoVisita: (id) => solicitud(`/visitas/${id}/foto`),
+  registrarLlegada: (d) => solicitud("/visitas", json("POST", d)),
+  registrarSalida: (id, d) => solicitud(`/visitas/${id}/salida`, json("PUT", d)),
   actualizarUnidad: (clave, d) => solicitud(`/unidades/${encodeURIComponent(clave)}`, json("PUT", d)),
   eliminarUnidad: (clave) => solicitud(`/unidades/${encodeURIComponent(clave)}`, { method: "DELETE" }),
   importarUnidades: (filas, modo) => solicitud("/unidades/importar", json("POST", { filas, modo })),

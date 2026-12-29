@@ -31,6 +31,7 @@ app.use(cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173" })
 // Fotos de perfil (base64) solo en personal; las cargas masivas (unidades, tableros) necesitan algo más; el resto, poco.
 app.use("/api/personal", express.json({ limit: "6mb" }));
 app.use(["/api/unidades", "/api/tableros"], express.json({ limit: "4mb" }));
+app.use("/api/visitas", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "512kb" }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, supabase: supabaseConfigurado() }));
@@ -44,6 +45,7 @@ app.use("/api/personal", personalRoutes);
 app.use("/api/organigrama", organigramaRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/unidades", unidadesRoutes);
+app.use("/api/visitas", require("./routes/visitas"));
 
 // Manejo genérico de errores no capturados en las rutas.
 app.use((err, req, res, next) => {

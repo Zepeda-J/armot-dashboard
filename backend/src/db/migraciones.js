@@ -40,6 +40,13 @@ const PASOS = [
   "alter table unidades_medicas add column if not exists operarios integer",
   "alter table unidades_medicas add column if not exists apertura text not null default ''",
   "alter table unidades_medicas add column if not exists cierre text not null default ''",
+  `create table if not exists visitas (
+    id bigserial primary key, clave text not null, usuario text not null,
+    llegada timestamptz not null default now(), salida timestamptz,
+    observaciones text not null default '', foto text not null default '',
+    latitud double precision, longitud double precision)`,
+  "create index if not exists visitas_clave on visitas (clave, llegada desc)",
+  "alter table visitas enable row level security",
   `create table if not exists bitacora (
      id bigserial primary key,
      fecha timestamptz not null default now(),
