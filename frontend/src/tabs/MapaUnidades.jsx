@@ -31,32 +31,36 @@ function descargarCsv(nombre, filas) {
 const enMexico = (u) => u.latitud >= 14 && u.latitud <= 33 && u.longitud >= -119 && u.longitud <= -86;
 
 function bajarPlantilla() {
-    descargarCsv("plantilla-unidades.csv", [
+  descargarCsv("plantilla_servicio.csv", [
     ["CLUES", "NOMBRE Y/O DENOMINACIÓN DE LA UNIDAD", "Estado", "Municipio", "Operarios", "Latitud", "Longitud", "Hora de apertura", "Hora de Cierre"],
     ["MCIMB000016", "CSU ACAMBAY", "Estado de Mexico", "ACAMBAY DE RUIZ CASTAÑEDA", 4, 19.9547483, -99.8429803, "08:00", "22:00"],
   ]);
 }
 
 function CargaUnidades({ onCerrar, onListo }) {
-  const [lectura, setLectura] = useState(null);
-  const [modo, setModo] = useState("reemplazar");
+  const [lecturas, setLecturas] = useState([]);
+  const [modo, setModo] = useState("agregar");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
   async function elegir(e) {
-    const f = e.target.files?.[0];
+    const archivos = [...(e.target.files || [])];
     e.target.value = "";
-    if (!f) return;
-    setError(""); setLectura(null);
-    try {
-      const r = await leerArchivoUnidades(f);
-      if (r.error) setError(r.error); else setLectura({ ...r, nombre: f.name });
-    } catch (x) { setError(x.message); }
+    setError("");
+    for (const f of archivos) {
+      try {
+        const r = await leerArchivoUnidades(f);
+        if (r.error) { setError(`${f.name}: ${r.error}`); continue; }
+        const servicio = f.name.replace(/\.(xlsx|csv)$/i, "").replace(/_/g, " ").trim();
+        setLecturas((l) => [...l.filter((x) => x.nombre !== f.name), { ...r, nombre: f.name, servicio }]);
+      } catch (x) { setError(`${f.name}: ${x.message}`); }
+    }
   }
+  const filas = lecturas.flatMap((l) => l.unidades.map((u) => ({ ...u, servicio: l.servicio.trim() })));
   async function subir() {
     setEnviando(true); setError("");
     try {
-      const r = await api.importarUnidades(lectura.unidades, modo);
+      const r = await api.importarUnidades(filas, modo);
       onListo(`${r.guardadas} unidad(es) guardadas${r.descartadas ? `, ${r.descartadas} descartada(s)` : ""}.${r.totalFueraDeMexico ? ` ⚠️ ${r.totalFueraDeMexico} quedaron con coordenadas fuera de México; revísalas.` : ""}`);
       onCerrar();
     } catch (x) { setError(x.message); setEnviando(false); }
@@ -65,35 +69,34 @@ function CargaUnidades({ onCerrar, onListo }) {
     <Modal titulo="⬆️ Cargar unidades" onClose={onCerrar}>
       <div className="form-modal">
         <p className="nota" style={{ margin: 0 }}>
-          Archivo Excel (.xlsx) o CSV con las columnas <b>CLAVE, DENOMINACION, REGION, DOMICILIO, OPERARIOS, LATITUD, LONGITUD, Google_Maps_Link</b> y, si lo tienes, <b>Es_Hospital</b>.
-          Sin esa última, se considera hospital si el nombre contiene HOSPITAL, GENERAL, MATERNO o ESPECIALIDAD.
+          Uno o varios archivos Excel (.xlsx) o CSV; cada archivo es un <b>servicio</b> y se leen todas sus hojas. Columnas:
+          <b> CLUES, NOMBRE Y/O DENOMINACIÓN DE LA UNIDAD, Estado, Municipio, Operarios, Latitud, Longitud, Hora de apertura, Hora de Cierre</b>.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <input className="input" style={{ flex: 1, minWidth: 200 }} type="file" accept=".xlsx,.csv,text/csv" onChange={elegir} />
+          <input className="input" style={{ flex: 1, minWidth: 200 }} type="file" multiple accept=".xlsx,.csv,text/csv" onChange={elegir} />
           <button type="button" className="btn" onClick={bajarPlantilla}>⬇ Plantilla CSV</button>
         </div>
-        {lectura && (
-          <div className="nota">
-            <b>{lectura.nombre}</b>: {lectura.unidades.length} unidades válidas{lectura.descartadas ? `, ${lectura.descartadas} fila(s) sin coordenadas o clave (se omitirán)` : ""}.
+        {lecturas.map((l, i) => (
+          <div key={l.nombre} className="nota">
+            <label className="field"><span className="field-label">Nombre del servicio ({l.nombre})</span>
+              <input className="input" maxLength={120} value={l.servicio} onChange={(e) => setLecturas((x) => x.map((y, j) => (j === i ? { ...y, servicio: e.target.value } : y)))} /></label>
+            {l.unidades.length} unidades: {l.hojas.join(", ")}.
+            {l.descartadas ? ` ${l.descartadas} fila(s) sin coordenadas o clave se omitirán.` : ""}
+            {l.omitidas.length ? ` Hojas no leídas: ${l.omitidas.join(", ")}.` : ""}
+            {l.unidades.some((u) => !enMexico(u)) ? ` ⚠️ Fuera de México: ${l.unidades.filter((u) => !enMexico(u)).slice(0, 5).map((u) => u.clave).join(", ")}.` : ""}
           </div>
-        )}
-        {lectura && (() => {
-          const raras = lectura.unidades.filter((u) => !enMexico(u));
-          return raras.length ? (
-            <div className="error-msg">⚠️ {raras.length} unidad(es) tienen coordenadas fuera de México (por ejemplo: {raras.slice(0, 3).map((u) => u.clave).join(", ")}). Revisa que la latitud y la longitud no estén invertidas ni sin el signo negativo.</div>
-          ) : null;
-        })()}
-        {lectura && (
+        ))}
+        {lecturas.length > 0 && (
           <label className="field"><span className="field-label">¿Qué hacer con las unidades que ya existen?</span>
             <select className="select" value={modo} onChange={(e) => setModo(e.target.value)}>
-              <option value="reemplazar">Reemplazar todo por este archivo</option>
-              <option value="agregar">Agregar y actualizar por clave (conserva las demás)</option>
+              <option value="agregar">Agregar y actualizar (conserva los demás servicios)</option>
+              <option value="reemplazar">Borrar todo y dejar solo estos archivos</option>
             </select></label>
         )}
         {error && <div className="error-msg">{error}</div>}
         <div className="form-actions">
           <button className="btn" onClick={onCerrar} disabled={enviando}>Cancelar</button>
-          <button className="btn btn-primary" onClick={subir} disabled={!lectura || enviando}>{enviando ? "Guardando…" : "💾 Guardar unidades"}</button>
+          <button className="btn btn-primary" onClick={subir} disabled={!filas.length || lecturas.some((l) => !l.servicio.trim()) || enviando}>{enviando ? "Guardando…" : "💾 Guardar unidades"}</button>
         </div>
       </div>
     </Modal>
@@ -195,10 +198,21 @@ export default function MapaUnidades({ esAdmin }) {
     return () => { vigente = false; };
   }, [estado.unidades]);
   // El municipio sale de las coordenadas; si caen fuera de todo límite, se usa el capturado en el Excel.
-  const unidades = useMemo(() => estado.unidades.map((u) => {
+  const [servicios, setServicios] = useState([]);
+  const opcionesServ = useMemo(() => [...new Set(estado.unidades.flatMap((u) => Object.keys(u.servicios || {})))].sort(), [estado.unidades]);
+  // Con servicios elegidos solo quedan sus unidades, y los operarios son la suma de esos servicios.
+  const porServicio = useMemo(() => estado.unidades.flatMap((u) => {
+    const todos = Object.keys(u.servicios || {});
+    if (!todos.length) return servicios.length ? [] : [u];
+    const usados = servicios.length ? todos.filter((s) => servicios.includes(s)) : todos;
+    if (!usados.length) return [];
+    const con = usados.filter((s) => u.servicios[s] != null);
+    return [{ ...u, operarios: con.length ? con.reduce((n, s) => n + u.servicios[s], 0) : u.operarios }];
+  }), [estado.unidades, servicios]);
+  const unidades = useMemo(() => porServicio.map((u) => {
     const m = ubicar(limites, u);
     return { ...u, municipio: m?.n || u.region || "Sin municipio", estadoGeo: m?.estado || "" };
-  }), [estado.unidades, limites]);
+  }), [porServicio, limites]);
   const opcionesMun = useMemo(() => [...new Set(unidades.map((u) => u.municipio))].sort((a, b) => a.localeCompare(b, "es")), [unidades]);
   const filtradas = useMemo(() => {
     const q = norm(busqueda);
@@ -347,6 +361,7 @@ export default function MapaUnidades({ esAdmin }) {
 
       <div className="toolbar">
         <input className="input" style={{ maxWidth: 260 }} placeholder="Buscar CLUES, unidad o municipio" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar unidad" />
+        {opcionesServ.length > 0 && <MultiSelect etiqueta="Servicios" opciones={opcionesServ} seleccion={servicios} onChange={setServicios} vacio="Todos los servicios" />}
         <MultiSelect etiqueta="Municipios" opciones={opcionesMun} seleccion={municipios} onChange={setMunicipios} vacio="Todos los municipios" />
         <label className="adm-sw"><input type="checkbox" checked={soloHosp} onChange={(e) => setSoloHosp(e.target.checked)} /> Solo hospitales</label>
         <span className="toolbar-sp" />

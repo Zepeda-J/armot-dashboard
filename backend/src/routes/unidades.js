@@ -8,17 +8,17 @@ const { registrar } = require("../lib/bitacora");
 const enMexico = (lat, lon) => lat >= 14 && lat <= 33 && lon >= -119 && lon <= -86;
 
 const router = express.Router();
-const MAX_FILAS = 5000;
+const MAX_FILAS = 20000;
 
 router.get("/", requireAuth, requireTab("unidades"), requireDb, async (req, res, next) => {
   try {
     const r = await query(
-      "select clave, denominacion, region, latitud, longitud, enlace, es_hospital, domicilio, operarios, apertura, cierre, actualizado_en from unidades_medicas order by region, denominacion", []);
+      "select clave, denominacion, region, latitud, longitud, enlace, es_hospital, domicilio, operarios, apertura, cierre, servicios, actualizado_en from unidades_medicas order by region, denominacion", []);
     res.json({
       unidades: r.rows.map((u) => ({
         clave: u.clave, denominacion: u.denominacion, region: u.region, latitud: Number(u.latitud), longitud: Number(u.longitud),
         enlace: u.enlace, esHospital: !!u.es_hospital,
-        domicilio: u.domicilio, operarios: u.operarios, apertura: u.apertura, cierre: u.cierre,
+        domicilio: u.domicilio, operarios: u.operarios, servicios: u.servicios || {}, apertura: u.apertura, cierre: u.cierre,
       })),
       actualizado: r.rows.reduce((m, u) => (!m || u.actualizado_en > m ? u.actualizado_en : m), null),
     });
@@ -43,7 +43,11 @@ router.post("/importar", requireAuth, requireRole("admin"), requireDb, async (re
       if (!clave || !denominacion || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { descartadas++; continue; }
       const enlace = texto(f.enlace, 500);
       const op = String(f.operarios ?? "").trim() === "" ? null : Number(f.operarios);
-      limpias.set(clave, [clave, denominacion, texto(f.region, 120), lat, lon, /^https?:\/\//i.test(enlace) ? enlace : "", !!f.esHospital, texto(f.domicilio, 400), Number.isInteger(op) && op >= 0 && op <= 100000 ? op : null, texto(f.apertura, 5), texto(f.cierre, 5)]);
+      // Una misma CLUES puede venir en varios servicios: se juntan sus operarios por servicio.
+      const servicios = { ...(limpias.get(clave)?.[11] || {}) };
+      const servicio = texto(f.servicio, 120);
+      if (servicio) Object.defineProperty(servicios, servicio, { value: Number.isInteger(op) && op >= 0 && op <= 100000 ? op : null, enumerable: true, configurable: true, writable: true });
+      limpias.set(clave, [clave, denominacion, texto(f.region, 120), lat, lon, /^https?:\/\//i.test(enlace) ? enlace : "", !!f.esHospital, texto(f.domicilio, 400), Number.isInteger(op) && op >= 0 && op <= 100000 ? op : null, texto(f.apertura, 5), texto(f.cierre, 5), servicios]);
     }
     if (!limpias.size) return res.status(400).json({ error: "Ninguna fila tiene clave, denominación y coordenadas válidas." });
 
@@ -57,15 +61,16 @@ router.post("/importar", requireAuth, requireRole("admin"), requireDb, async (re
         const lote = todas.slice(i, i + 500);
         const col = (n) => lote.map((v) => v[n]);
         await cli.query(
-          `insert into unidades_medicas (clave, denominacion, region, latitud, longitud, enlace, es_hospital, domicilio, operarios, apertura, cierre)
-           select * from unnest($1::text[], $2::text[], $3::text[], $4::float8[], $5::float8[], $6::text[], $7::boolean[], $8::text[], $9::int[], $10::text[], $11::text[])
+          `insert into unidades_medicas (clave, denominacion, region, latitud, longitud, enlace, es_hospital, domicilio, operarios, apertura, cierre, servicios)
+           select * from unnest($1::text[], $2::text[], $3::text[], $4::float8[], $5::float8[], $6::text[], $7::boolean[], $8::text[], $9::int[], $10::text[], $11::text[], $12::jsonb[])
            on conflict (clave) do update set denominacion = excluded.denominacion, region = excluded.region, latitud = excluded.latitud,
              longitud = excluded.longitud, enlace = excluded.enlace, es_hospital = excluded.es_hospital, actualizado_en = now(),
              domicilio = coalesce(nullif(excluded.domicilio, ''), unidades_medicas.domicilio),
              operarios = coalesce(excluded.operarios, unidades_medicas.operarios),
              apertura = coalesce(nullif(excluded.apertura, ''), unidades_medicas.apertura),
-             cierre = coalesce(nullif(excluded.cierre, ''), unidades_medicas.cierre)`,
-          [col(0), col(1), col(2), col(3), col(4), col(5), col(6), col(7), col(8), col(9), col(10)]);
+             cierre = coalesce(nullif(excluded.cierre, ''), unidades_medicas.cierre),
+             servicios = unidades_medicas.servicios || excluded.servicios`,
+          [col(0), col(1), col(2), col(3), col(4), col(5), col(6), col(7), col(8), col(9), col(10), col(11).map((s) => JSON.stringify(s))]);
       }
       await cli.query("commit");
     } catch (e) {

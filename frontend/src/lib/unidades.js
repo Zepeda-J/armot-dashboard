@@ -52,17 +52,22 @@ export function matrizAUnidades(matriz) {
   return { unidades, descartadas, error: unidades.length ? "" : "Ninguna fila tiene coordenadas válidas." };
 }
 
+/** Lee todas las hojas válidas del libro (una por estado, por ejemplo). */
 export async function leerArchivoUnidades(archivo) {
-  if (/\.xlsx$/i.test(archivo.name)) {
-    const hojas = await leerXlsx(await archivo.arrayBuffer());
-    for (const h of hojas) {
-      const r = matrizAUnidades(h.matriz);
-      if (!r.error) return r;
-    }
-    return matrizAUnidades(hojas[0]?.matriz || []);
-  }
   if (/\.xls$/i.test(archivo.name)) throw new Error("El formato .xls antiguo no se puede leer: guárdalo como .xlsx o CSV.");
-  return matrizAUnidades(leerCsv(await archivo.text()));
+  const hojas = /\.xlsx$/i.test(archivo.name)
+    ? await leerXlsx(await archivo.arrayBuffer())
+    : [{ nombre: "CSV", matriz: leerCsv(await archivo.text()) }];
+  const unidades = [], leidas = [], omitidas = [];
+  let descartadas = 0, error = "";
+  for (const h of hojas) {
+    const r = matrizAUnidades(h.matriz);
+    descartadas += r.descartadas;
+    if (r.error) { omitidas.push(h.nombre); error ||= r.error; continue; }
+    for (const u of r.unidades) unidades.push(u);
+    leidas.push(`${h.nombre} (${r.unidades.length})`);
+  }
+  return { unidades, descartadas, hojas: leidas, omitidas, error: unidades.length ? "" : error || "El archivo no tiene datos." };
 }
 
 /* ---------------------------------------------------------------- geografía */

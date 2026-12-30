@@ -47,6 +47,7 @@ const PASOS = [
     latitud double precision, longitud double precision)`,
   "create index if not exists visitas_clave on visitas (clave, llegada desc)",
   "alter table visitas enable row level security",
+  "alter table unidades_medicas add column if not exists servicios jsonb not null default '{}'",
   `create table if not exists bitacora (
      id bigserial primary key,
      fecha timestamptz not null default now(),

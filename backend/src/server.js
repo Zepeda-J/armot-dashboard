@@ -32,6 +32,7 @@ app.use(cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173" })
 app.use("/api/personal", express.json({ limit: "6mb" }));
 app.use(["/api/unidades", "/api/tableros"], express.json({ limit: "4mb" }));
 app.use("/api/visitas", express.json({ limit: "1mb" }));
+app.use("/api/unidades/importar", express.json({ limit: "8mb" }));
 app.use(express.json({ limit: "512kb" }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, supabase: supabaseConfigurado() }));
