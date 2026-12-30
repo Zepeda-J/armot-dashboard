@@ -157,6 +157,7 @@ export default function MapaUnidades({ esAdmin }) {
   const [estado, setEstado] = useState({ cargando: true, error: "", unidades: [] });
   const [busqueda, setBusqueda] = useState("");
   const [municipios, setMunicipios] = useState([]);
+  const [estados, setEstados] = useState([]);
   const [limites, setLimites] = useState([]);
   const [soloHosp, setSoloHosp] = useState(false);
   const [pagina, setPagina] = useState(1);
@@ -213,11 +214,18 @@ export default function MapaUnidades({ esAdmin }) {
     const m = ubicar(limites, u);
     return { ...u, municipio: m?.n || u.region || "Sin municipio", estadoGeo: m?.estado || "" };
   }), [porServicio, limites]);
-  const opcionesMun = useMemo(() => [...new Set(unidades.map((u) => u.municipio))].sort((a, b) => a.localeCompare(b, "es")), [unidades]);
+  const opcionesEdo = useMemo(() => [...new Set(unidades.map((u) => u.estadoGeo || "Sin estado"))].sort((a, b) => a.localeCompare(b, "es")), [unidades]);
+  // Los municipios que se ofrecen son solo los de los estados elegidos.
+  const opcionesMun = useMemo(() => [...new Set(unidades.filter((u) => !estados.length || estados.includes(u.estadoGeo || "Sin estado")).map((u) => u.municipio))]
+    .sort((a, b) => a.localeCompare(b, "es")), [unidades, estados]);
+  useEffect(() => {
+    if (limites.length) setMunicipios((m) => (m.every((x) => opcionesMun.includes(x)) ? m : m.filter((x) => opcionesMun.includes(x))));
+  }, [opcionesMun, limites.length]);
   const filtradas = useMemo(() => {
     const q = norm(busqueda);
     const palabras = q.split(/\s+/).filter(Boolean);
     let l = unidades.filter((u) => {
+      if (estados.length && !estados.includes(u.estadoGeo || "Sin estado")) return false;
       if (municipios.length && !municipios.includes(u.municipio)) return false;
       if (soloHosp && !u.esHospital) return false;
       const t = norm(`${u.clave} ${u.denominacion} ${u.estadoGeo} ${u.municipio} ${u.region} ${u.domicilio || ""}`);
@@ -225,8 +233,8 @@ export default function MapaUnidades({ esAdmin }) {
     });
     if (centro) l = conDistancia(centro, l).filter((u) => u.km <= radio).sort((a, b) => a.km - b.km);
     return l;
-  }, [unidades, busqueda, municipios, soloHosp, centro, radio]);
-  useEffect(() => { setPagina(1); setAjuste((n) => n + 1); }, [busqueda, municipios, soloHosp, centro, radio]);
+  }, [unidades, busqueda, estados, municipios, soloHosp, centro, radio]);
+  useEffect(() => { setPagina(1); setAjuste((n) => n + 1); }, [busqueda, servicios, estados, municipios, soloHosp, centro, radio]);
 
   function cercaDeMi() {
     setGeoMsg("");
@@ -362,6 +370,7 @@ export default function MapaUnidades({ esAdmin }) {
       <div className="toolbar">
         <input className="input" style={{ maxWidth: 260 }} placeholder="Buscar CLUES, unidad o municipio" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar unidad" />
         {opcionesServ.length > 0 && <MultiSelect etiqueta="Servicios" opciones={opcionesServ} seleccion={servicios} onChange={setServicios} vacio="Todos los servicios" />}
+        <MultiSelect etiqueta="Estados" opciones={opcionesEdo} seleccion={estados} onChange={setEstados} vacio="Todos los estados" />
         <MultiSelect etiqueta="Municipios" opciones={opcionesMun} seleccion={municipios} onChange={setMunicipios} vacio="Todos los municipios" />
         <label className="adm-sw"><input type="checkbox" checked={soloHosp} onChange={(e) => setSoloHosp(e.target.checked)} /> Solo hospitales</label>
         <span className="toolbar-sp" />
