@@ -5,6 +5,7 @@ import Modal from "../components/Modal";
 import { conDomicilios } from "../lib/domicilios";
 import Visitas from "../components/Visitas";
 import ModoCampo from "../components/ModoCampo";
+import RutaMunicipios from "../components/RutaMunicipios";
 import MapaOSM from "../components/MapaOSM";
 import MultiSelect from "../components/MultiSelect";
 import { cargarLimites, ubicar } from "../lib/municipios";
@@ -236,6 +237,8 @@ export default function MapaUnidades({ esAdmin }) {
   }, [unidades, busqueda, estados, municipios, soloHosp, centro, radio]);
   useEffect(() => { setPagina(1); setAjuste((n) => n + 1); }, [busqueda, servicios, estados, municipios, soloHosp, centro, radio]);
 
+  const paraRuteo = useMemo(() => unidades.filter((u) => (!estados.length || estados.includes(u.estadoGeo || "Sin estado")) && (!soloHosp || u.esHospital)), [unidades, estados, soloHosp]);
+
   function cercaDeMi() {
     setGeoMsg("");
     if (!navigator.geolocation) return setGeoMsg("Tu navegador no permite obtener la ubicación.");
@@ -385,6 +388,11 @@ export default function MapaUnidades({ esAdmin }) {
           Aún no hay unidades cargadas.{" "}
           {esAdmin ? "Pulsa «Cargar unidades» y sube el Excel o CSV con las coordenadas." : "Pide a un administrador que cargue el archivo de unidades."}
         </div>
+      )}
+
+      {!sinDatos && !estado.error && (
+        <RutaMunicipios unidades={paraRuteo} seleccion={municipios} onChange={setMunicipios} inicio={salirDeAqui ? punto : null}
+          onRuta={(orden) => { setParadas(orden); setAjuste((n) => n + 1); setAviso(`Ruta armada con ${orden.length} paradas. La encuentras en la sección de ruta, debajo del mapa.`); }} />
       )}
 
       {!sinDatos && !estado.error && (
