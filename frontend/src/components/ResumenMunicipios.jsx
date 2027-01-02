@@ -60,7 +60,7 @@ export default function ResumenMunicipios({ conteo, seleccion, onChange, estados
     <div className="card" style={{ padding: 12 }} data-testid="resumen-municipios">
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
         <strong>📊 {titulo}</strong>
-        <span style={{ opacity: 0.75 }}>🏥 {t.hospitales} hospitales{t.operarios ? ` · 👷 ${t.operarios} operarios` : ""}</span>
+        <span style={{ opacity: 0.75 }}>🏥 {t.hospitales} {t.hospitales === 1 ? "hospital" : "hospitales"}{t.operarios ? ` · 👷 ${t.operarios} operarios` : ""}</span>
         <span className="toolbar-sp" />
         <button className="btn" onClick={() => setAbierto((a) => !a)} aria-expanded={abierto}>{abierto ? "Ocultar detalle" : "Ver por municipio"}</button>
         <button className="btn" onClick={copiar}>📋 Copiar</button>
