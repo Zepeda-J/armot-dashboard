@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // Mapa con mosaicos de OpenStreetMap, sin librerías externas: arrastrar, rueda/botones para zoom,
 // marcadores agrupados cuando hay muchos, paradas numeradas y una ruta dibujada encima.
@@ -26,7 +26,7 @@ function encajar(puntos, w, h, pad = 48) {
   return { z: ZMIN, lat, lon };
 }
 
-export default function MapaOSM({ limites = [], activos = [], puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520, capa = "calles", circulo = null, yo = null, equipos = null }) {
+export default function MapaOSM({ limites = [], activos = [], puntos, paradas = [], ruta = null, seleccionada = null, onElegir, ajusteClave = 0, alto = 520, capa = "calles", circulo = null, yo = null, equipos = null, conteos = null }) {
   const cont = useRef(null);
   const [tam, setTam] = useState({ w: 800, h: alto });
   const [vista, setVista] = useState({ z: 5, lat: 23.6, lon: -102.5 });
@@ -166,6 +166,13 @@ export default function MapaOSM({ limites = [], activos = [], puntos, paradas = 
           {lineas && <polyline points={lineas} className={`osm-ruta-linea${ruta.estimada ? " est" : ""}`} />}
         </svg>
       )}
+      {conteos && vista.z <= 13 && limites.map((m) => {
+        const n = conteos.get(m.n);
+        if (!n || (activos.length && !activos.includes(m.n))) return null;
+        const c = pant((m.b[1] + m.b[3]) / 2, (m.b[0] + m.b[2]) / 2);
+        if (c.x < 0 || c.y < 0 || c.x > tam.w || c.y > tam.h) return null;
+        return <div key={`c${m.id}`} className="osm-mun" style={{ left: c.x, top: c.y }} title={`${m.n}: ${n} unidades`}><b>{n}</b> <span>{m.n}</span></div>;
+      })}
       {miPos && <div className="osm-yo" style={{ left: miPos.x, top: miPos.y }} title="Mi ubicación" />}
       {cumulos.map((g, i) => (
         <button key={`g${i}`} type="button" className="osm-cumulo" style={{ left: g.x, top: g.y }} onClick={() => abrirCumulo(g.items)} aria-label={`${g.items.length} unidades: acercar`}>{g.items.length}</button>
@@ -174,11 +181,18 @@ export default function MapaOSM({ limites = [], activos = [], puntos, paradas = 
         const num = idsParada.get(p.clave);
         const eq = equipos?.mapa?.get(p.clave);
         return (
-          <button key={p.clave} type="button" style={eq && !num ? { left: s.x, top: s.y, background: eq.color, width: 22, height: 22, margin: "-11px 0 0 -11px", zIndex: 3 } : { left: s.x, top: s.y }}
+          <Fragment key={p.clave}>
+          <button type="button" style={eq && !num ? { left: s.x, top: s.y, background: eq.color, width: 22, height: 22, margin: "-11px 0 0 -11px", zIndex: 3 } : { left: s.x, top: s.y }}
             className={`osm-pin${p.esHospital ? " hosp" : ""}${p.clave === seleccionada ? " sel" : ""}${num ? " parada" : ""}`}
-            onClick={() => onElegir?.(p)} title={p.denominacion} aria-label={`${p.denominacion}${num ? `, parada ${num}` : ""}`}>
+            onClick={() => onElegir?.(p)} title={`${p.denominacion}\n👷 ${p.operarios != null ? `${p.operarios} operarios` : "operarios sin dato"}\n🕒 ${p.apertura ? `${p.apertura} a ${p.cierre || "?"}` : "horario sin dato"}`} aria-label={`${p.denominacion}${num ? `, parada ${num}` : ""}`}>
             {num ? num : eq ? eq.n : ""}
           </button>
+          {(vista.z >= 14 || p.clave === seleccionada) && (
+            <div className="osm-etq" style={{ left: s.x, top: s.y }} aria-hidden="true">
+              <span>👷 {p.operarios ?? "?"}</span> <span>🕒 {p.apertura ? `${p.apertura}–${p.cierre || "?"}` : "s/d"}</span>
+            </div>
+          )}
+          </Fragment>
         );
       })}
       <div className="osm-ctl">

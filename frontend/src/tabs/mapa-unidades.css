@@ -36,3 +36,8 @@
 .mu-equipo-cab i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .mu-equipo-cab span { color: var(--muted); }
 .mu-equipo-b { display: flex; gap: 8px; align-items: center; font-size: .84rem; flex-wrap: wrap; }
+
+.osm-mun { position: absolute; transform: translate(-50%,-50%); z-index: 2; pointer-events: none; display: flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: 999px; background: #6d28d9; color: #fff; font: 600 .72rem var(--font); white-space: nowrap; box-shadow: 0 1px 5px rgba(0,0,0,.35); }
+.osm-mun b { background: #fff; color: #6d28d9; border-radius: 999px; padding: 0 6px; }
+.osm-mun span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.osm-etq { position: absolute; transform: translate(-50%, 14px); z-index: 4; pointer-events: none; display: flex; gap: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.93); color: #222; font: 600 .68rem var(--font); white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.3); }

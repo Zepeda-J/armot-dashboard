@@ -366,6 +366,7 @@ export default function MapaUnidades({ esAdmin }) {
   const sinDatos = !estado.cargando && !estado.error && !estado.unidades.length;
   const visibles = filtradas.slice(0, pagina * POR_PAGINA);
   const conteoMun = useMemo(() => contarPorMunicipio(paraRuteo), [paraRuteo]);
+  const numMun = useMemo(() => new Map([...conteoMun].map(([k, v]) => [k, v.unidades])), [conteoMun]);
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -441,7 +442,7 @@ export default function MapaUnidades({ esAdmin }) {
 
           <div className="mu-der">
             <div className="mu-mapa">
-              <MapaOSM limites={limites} activos={municipios} puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480} capa={capa}
+              <MapaOSM limites={limites} activos={municipios} conteos={numMun} puntos={puntosMapa} paradas={paradas} ruta={ruta} seleccionada={sel?.clave} ajusteClave={ajuste} alto={480} capa={capa}
                 circulo={centro ? { latitud: centro.latitud, longitud: centro.longitud, km: radio } : null} yo={yo} equipos={equiposMapa} onElegir={(u) => setSel(u)} />
               <div className="mu-capas" role="group" aria-label="Tipo de mapa">
                 <button onClick={() => setCampo(true)}>📱 Modo campo</button>
