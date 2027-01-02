@@ -8,6 +8,7 @@ import ModoCampo from "../components/ModoCampo";
 import RutaMunicipios from "../components/RutaMunicipios";
 import MapaOSM from "../components/MapaOSM";
 import MultiSelect from "../components/MultiSelect";
+import ResumenMunicipios, { contarPorMunicipio } from "../components/ResumenMunicipios";
 import { cargarLimites, ubicar } from "../lib/municipios";
 import MapasEstados from "../components/MapasEstados";
 import { compararPlanes } from "../lib/planEquipos";
@@ -364,6 +365,7 @@ export default function MapaUnidades({ esAdmin }) {
   const hosp = filtradas.filter((u) => u.esHospital).length;
   const sinDatos = !estado.cargando && !estado.error && !estado.unidades.length;
   const visibles = filtradas.slice(0, pagina * POR_PAGINA);
+  const conteoMun = useMemo(() => contarPorMunicipio(paraRuteo), [paraRuteo]);
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -374,7 +376,8 @@ export default function MapaUnidades({ esAdmin }) {
         <input className="input" style={{ maxWidth: 260 }} placeholder="Buscar CLUES, unidad o municipio" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar unidad" />
         {opcionesServ.length > 0 && <MultiSelect etiqueta="Servicios" opciones={opcionesServ} seleccion={servicios} onChange={setServicios} vacio="Todos los servicios" />}
         <MultiSelect etiqueta="Estados" opciones={opcionesEdo} seleccion={estados} onChange={setEstados} vacio="Todos los estados" />
-        <MultiSelect etiqueta="Municipios" opciones={opcionesMun} seleccion={municipios} onChange={setMunicipios} vacio="Todos los municipios" />
+        <MultiSelect etiqueta="Municipios" opciones={opcionesMun} seleccion={municipios} onChange={setMunicipios} vacio="Todos los municipios"
+          formato={(m) => `${m} (${conteoMun.get(m)?.unidades ?? 0})`} />
         <label className="adm-sw"><input type="checkbox" checked={soloHosp} onChange={(e) => setSoloHosp(e.target.checked)} /> Solo hospitales</label>
         <span className="toolbar-sp" />
         {esAdmin && <button className="btn" onClick={() => setCarga(true)}>⬆️ Cargar unidades</button>}
@@ -388,6 +391,10 @@ export default function MapaUnidades({ esAdmin }) {
           Aún no hay unidades cargadas.{" "}
           {esAdmin ? "Pulsa «Cargar unidades» y sube el Excel o CSV con las coordenadas." : "Pide a un administrador que cargue el archivo de unidades."}
         </div>
+      )}
+
+      {!sinDatos && !estado.error && limites.length > 0 && (
+        <ResumenMunicipios conteo={conteoMun} seleccion={municipios} onChange={setMunicipios} estados={estados} onAviso={setAviso} />
       )}
 
       {!sinDatos && !estado.error && (

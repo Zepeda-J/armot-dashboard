@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export default function MultiSelect({ etiqueta, opciones, seleccion, onChange, vacio = "Todos" }) {
+export default function MultiSelect({ etiqueta, opciones, seleccion, onChange, vacio = "Todos", formato }) {
   const [abierto, setAbierto] = useState(false);
   const ref = useRef(null);
   const [filtro, setFiltro] = useState("");
@@ -35,7 +35,7 @@ export default function MultiSelect({ etiqueta, opciones, seleccion, onChange, v
           {opciones.filter((o) => sin(o).includes(sin(filtro))).map((o) => (
             <label key={o} className="ms-opt">
               <input type="checkbox" checked={seleccion.includes(o)} onChange={() => alternar(o)} />
-              {o}
+              {formato ? formato(o) : o}
             </label>
           ))}
         </div>
